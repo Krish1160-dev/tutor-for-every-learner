@@ -42,12 +42,7 @@ export function TutorScreen({
       return (
         <div className="space-y-3">
           <ErrorBox message={error} onRetry={onRetryTutor} />
-          <button
-            onClick={onSkip}
-            className="mx-auto block text-xs font-medium text-slate-400 hover:text-slate-600"
-          >
-            Skip to the proof →
-          </button>
+          <SkipToProof onSkip={onSkip} />
         </div>
       );
     }
@@ -106,19 +101,22 @@ export function TutorScreen({
         )}
 
         {!judge && (
-          <button
-            onClick={() => onSubmitReply(text.trim())}
-            disabled={text.trim().length < 2 || loading}
-            className="btn-primary mt-3 w-full"
-          >
-            {loading ? (
-              <>
-                <Spinner /> Checking…
-              </>
-            ) : (
-              "Check my answer"
-            )}
-          </button>
+          <>
+            <button
+              onClick={() => onSubmitReply(text.trim())}
+              disabled={text.trim().length < 2 || loading}
+              className="btn-primary mt-3 w-full"
+            >
+              {loading ? (
+                <>
+                  <Spinner /> Checking…
+                </>
+              ) : (
+                "Check my answer"
+              )}
+            </button>
+            <SkipToProof onSkip={onSkip} disabled={loading} />
+          </>
         )}
 
         {judge && (
@@ -144,22 +142,25 @@ export function TutorScreen({
       )}
 
       {judge && !understood && canRetry && (
-        <button
-          onClick={() => {
-            setText("");
-            onRetryExplanation();
-          }}
-          disabled={loading}
-          className="btn-primary w-full"
-        >
-          {loading ? (
-            <>
-              <Spinner /> Thinking of another way…
-            </>
-          ) : (
-            "Explain it a different way"
-          )}
-        </button>
+        <>
+          <button
+            onClick={() => {
+              setText("");
+              onRetryExplanation();
+            }}
+            disabled={loading}
+            className="btn-primary w-full"
+          >
+            {loading ? (
+              <>
+                <Spinner /> Thinking of another way…
+              </>
+            ) : (
+              "Explain it a different way"
+            )}
+          </button>
+          <SkipToProof onSkip={onSkip} disabled={loading} />
+        </>
       )}
 
       {judge && !understood && !canRetry && (
@@ -173,14 +174,28 @@ export function TutorScreen({
         </div>
       )}
 
-      {!judge && (
-        <button
-          onClick={onSkip}
-          className="mx-auto block text-xs font-medium text-slate-400 hover:text-slate-600"
-        >
-          Skip to the proof →
-        </button>
-      )}
     </div>
+  );
+}
+
+/**
+ * Low-emphasis escape hatch: half the width of the primary action, neutral
+ * colours, so "Check my answer" stays the obvious next step.
+ */
+function SkipToProof({
+  onSkip,
+  disabled,
+}: {
+  onSkip: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      onClick={onSkip}
+      disabled={disabled}
+      className="mt-2 w-1/2 rounded-xl border border-slate-200 bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-200 disabled:opacity-60"
+    >
+      Skip to proof →
+    </button>
   );
 }

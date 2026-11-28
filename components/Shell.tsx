@@ -2,20 +2,29 @@
 
 import type { ReactNode } from "react";
 import { AuthButton } from "./AuthButton";
+import { BackButton } from "./BackButton";
 
 const STEPS = ["Start", "Diagnostic", "Tutor", "Proof"];
 
 export function Shell({
   step,
   onReset,
+  onBack,
   children,
 }: {
   step: number;
   onReset?: () => void;
+  onBack?: () => void;
   children: ReactNode;
 }) {
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col px-4 pb-10 pt-5 sm:px-6">
+      {onBack && (
+        <div className="mb-3 flex">
+          <BackButton onBack={onBack} />
+        </div>
+      )}
+
       <header className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <div className="grid h-10 w-10 place-items-center rounded-2xl bg-brand-600 text-lg text-white shadow-soft">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Shell } from "@/components/Shell";
 import { StudyHub } from "@/components/StudyHub";
 import { DiagnosticScreen } from "@/components/DiagnosticScreen";
@@ -9,6 +10,7 @@ import { ProofScreen } from "@/components/ProofScreen";
 import { ResultsScreen } from "@/components/ResultsScreen";
 import { cloneQuestions, findPresetById } from "@/lib/presets";
 import { postJSON } from "@/lib/client";
+import { chapterHref } from "@/lib/slug";
 import { saveDiagnosticScore } from "@/lib/supabase/scores";
 import {
   apiConfig,
@@ -35,6 +37,7 @@ const DEFAULT_CONFIG: StudyConfig = {
 };
 
 export default function Page() {
+  const router = useRouter();
   const [hydrated, setHydrated] = useState(false);
   const [stage, setStage] = useState<Stage>("start");
   const [config, setConfig] = useState<StudyConfig>(DEFAULT_CONFIG);
@@ -61,12 +64,17 @@ export default function Page() {
 
   // ---- restore a previous session -------------------------------------
   useEffect(() => {
+    let restored: StudyConfig | null = null;
+    let restoredStage: Stage | null = null;
+
     try {
       const raw = localStorage.getItem(SESSION_KEY);
       if (raw) {
         const s = JSON.parse(raw);
         if (s && typeof s === "object") {
-          setConfig(normalizeConfig(s.config));
+          const nextConfig = normalizeConfig(s.config);
+          restored = nextConfig;
+          setConfig(nextConfig);
           setDiagnostic(Array.isArray(s.diagnostic) ? s.diagnostic : []);
           setDiagIndex(Number(s.diagIndex) || 0);
           setDiagAnswers(Array.isArray(s.diagAnswers) ? s.diagAnswers : []);
@@ -115,11 +123,49 @@ export default function Page() {
             safeStage = "proof";
           }
           setStage(safeStage);
+          restoredStage = safeStage;
         }
       }
     } catch {
       // ignore corrupt storage
     }
+
+    // The chapter reader's "Go to previous page" carries the browsing context
+    // back, so the hub reopens on the same class, subject and language.
+    // Those params always mean "show the hub", even if an older run is saved.
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const std = params.get("standard");
+      const subj = params.get("subject");
+      const lang = params.get("lang");
+      const fromChapter = Boolean(std || subj || lang);
+
+      if (
+        fromChapter ||
+        !restoredStage ||
+        restoredStage === "start"
+      ) {
+        if (isStandard(std) || isSubject(subj) || isLanguage(lang)) {
+          const base = restored ?? DEFAULT_CONFIG;
+          setConfig(
+            normalizeConfig({
+              ...base,
+              standard: isStandard(std) ? std : base.standard,
+              subject: isSubject(subj) ? subj : base.subject,
+              language: isLanguage(lang) ? lang : base.language,
+            })
+          );
+        }
+        if (fromChapter) setStage("start");
+        // Keep the hub URL clean; the practice deep link still needs its query.
+        if (fromChapter && params.get("practice") !== "1") {
+          window.history.replaceState({}, "", "/");
+        }
+      }
+    } catch {
+      // ignore malformed query strings
+    }
+
     setHydrated(true);
   }, []);
 
@@ -204,6 +250,46 @@ export default function Page() {
     setLoading(false);
     setError(null);
   }, []);
+
+  // ---- "Go to previous page" ------------------------------------------
+  // Only the stage changes: class, subject, language, topic, the before score
+  // and the misconception tags all stay exactly as they were.
+  const backToStart = useCallback(() => {
+    setError(null);
+    setLoading(false);
+    setStage("start");
+  }, []);
+
+  const backFromDiagnostic = useCallback(() => {
+    if (config.chapter) {
+      // A chapter practice run returns to the chapter it came from.
+      router.push(
+        chapterHref({
+          standard: config.standard,
+          subject: config.subject,
+          chapter: config.chapter,
+          chapterNumber: config.chapterNumber,
+          language: config.language,
+        })
+      );
+      return;
+    }
+    backToStart();
+  }, [config, router, backToStart]);
+
+  const backFromTutor = useCallback(() => {
+    setError(null);
+    setLoading(false);
+    setStage("diagnostic");
+  }, []);
+
+  const backFromProof = useCallback(() => {
+    setError(null);
+    setLoading(false);
+    // If the tutor never produced an explanation, the diagnostic is the
+    // closest honest previous step.
+    setStage(tutor ? "tutor" : "diagnostic");
+  }, [tutor]);
 
   // ---- start a new diagnostic -----------------------------------------
   const start = useCallback(
@@ -331,14 +417,20 @@ export default function Page() {
         );
         const tags: string[] = [];
         diagnostic.forEach((q, i) => {
-          if (answers[i] !== q.correct) {
-            const tag = q.tags[String(answers[i])];
-            if (tag) tags.push(tag);
-          }
+          const chosen = answers[i];
+          // -1 means skipped: no points, and no wrong-option misconception.
+          if (typeof chosen !== "number" || chosen < 0) return;
+          if (chosen === q.correct) return;
+          const tag = q.tags[String(chosen)];
+          if (tag) tags.push(tag);
         });
         setBeforeScore(score);
         setWrongTags(tags);
-        const picked = pickWeakest(tags, diagnostic);
+        const picked = pickWeakest(
+          tags,
+          diagnostic,
+          answers.some((a) => a >= 0)
+        );
         setWeakest(picked.weakest);
         setIsStretch(picked.isStretch);
       } else {
@@ -346,6 +438,12 @@ export default function Page() {
       }
     },
     [beforeScore, diagAnswers, diagnostic]
+  );
+
+  // Skipping records -1: unanswered, zero points, no false misconception tag.
+  const skipDiagnostic = useCallback(
+    () => answerDiagnostic(-1),
+    [answerDiagnostic]
   );
 
   // ---- tutor ----------------------------------------------------------
@@ -487,18 +585,25 @@ export default function Page() {
     [afterScore, proofAnswers, proof]
   );
 
+  const skipProof = useCallback(() => answerProof(-1), [answerProof]);
+
   // ---- derived: which gaps were fixed / are still open ----------------
+  // A skipped diagnostic question is no evidence either way, so it is left out
+  // of both lists instead of inventing a misconception the student never chose.
   const fixed: string[] = [];
   const stillWorking: string[] = [];
   diagnostic.forEach((q, i) => {
-    const diagWrong = diagAnswers[i] !== q.correct;
-    if (!diagWrong) return;
-    const tag = q.tags[String(diagAnswers[i])] || "a misconception";
+    const chosen = diagAnswers[i];
+    if (typeof chosen !== "number" || chosen < 0) return;
+    if (chosen === q.correct) return;
+    const tag = q.tags[String(chosen)] || "a misconception";
     const proofQ = proof[i];
     const proofRight = proofQ ? proofAnswers[i] === proofQ.correct : false;
     if (proofRight) fixed.push(tag);
     else stillWorking.push(tag);
   });
+
+  const diagSkipped = diagAnswers.filter((a) => a < 0).length;
 
   const step =
     stage === "start" ? 1 : stage === "diagnostic" ? 2 : stage === "tutor" ? 3 : 4;
@@ -517,7 +622,21 @@ export default function Page() {
   }
 
   return (
-    <Shell step={step} onReset={stage !== "start" ? reset : undefined}>
+    <Shell
+      step={step}
+      onReset={stage !== "start" ? reset : undefined}
+      onBack={
+        stage === "start"
+          ? undefined
+          : stage === "diagnostic"
+          ? backFromDiagnostic
+          : stage === "tutor"
+          ? backFromTutor
+          : stage === "proof"
+          ? backFromProof
+          : backToStart
+      }
+    >
       {stage === "start" && (
         <StudyHub
           defaultConfig={config}
@@ -535,9 +654,11 @@ export default function Page() {
           beforeScore={beforeScore}
           weakest={weakest}
           isStretch={isStretch}
+          skipped={diagSkipped}
           loading={loading}
           error={error}
           onAnswer={answerDiagnostic}
+          onSkip={skipDiagnostic}
           onContinue={startTutor}
           onRetry={replay}
         />
@@ -569,6 +690,7 @@ export default function Page() {
           loading={loading}
           error={error}
           onAnswer={answerProof}
+          onSkip={skipProof}
           onRetry={startProof}
         />
       )}
@@ -595,12 +717,17 @@ export default function Page() {
 
 function pickWeakest(
   tags: string[],
-  qs: Question[]
+  qs: Question[],
+  attempted: boolean
 ): { weakest: string; isStretch: boolean } {
   if (tags.length === 0) {
-    for (const q of [...qs].reverse()) {
-      const first = Object.values(q.tags)[0];
-      if (first) return { weakest: first, isStretch: true };
+    // Only borrow a concept from a question if the student actually answered:
+    // an all-skipped diagnostic must not invent a misconception.
+    if (attempted) {
+      for (const q of [...qs].reverse()) {
+        const first = Object.values(q.tags)[0];
+        if (first) return { weakest: first, isStretch: true };
+      }
     }
     return {
       weakest: "applying the core idea to a new situation",

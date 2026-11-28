@@ -14,6 +14,7 @@ import {
   type Standard,
   type Subject,
 } from "@/lib/types";
+import { BackButton } from "./BackButton";
 import { MathBlock } from "./Math";
 import { Spinner } from "./ui";
 
@@ -161,15 +162,18 @@ export function ChapterReader({
     return `/?${q.toString()}`;
   })();
 
+  // Carry the browsing context back so the hub reopens on this class,
+  // subject and language instead of falling back to the defaults.
+  const browseHref = `/?${new URLSearchParams({
+    standard,
+    subject,
+    lang,
+  }).toString()}`;
+
   return (
     <div className="mx-auto w-full max-w-3xl px-4 pb-24 pt-5 sm:px-6">
       <div className="flex items-center justify-between gap-3">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 ring-1 ring-black/5 transition hover:bg-slate-50"
-        >
-          ← Back to chapters
-        </Link>
+        <BackButton href={browseHref} />
         <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-500 ring-1 ring-black/5">
           {standard} · {subject}
         </span>

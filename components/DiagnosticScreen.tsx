@@ -13,9 +13,11 @@ type Props = {
   beforeScore: number | null;
   weakest: string;
   isStretch: boolean;
+  skipped: number;
   loading: boolean;
   error: string | null;
   onAnswer: (choice: number) => void;
+  onSkip: () => void;
   onContinue: () => void;
   onRetry: () => void;
 };
@@ -27,9 +29,11 @@ export function DiagnosticScreen({
   beforeScore,
   weakest,
   isStretch,
+  skipped,
   loading,
   error,
   onAnswer,
+  onSkip,
   onContinue,
   onRetry,
 }: Props) {
@@ -82,7 +86,9 @@ export function DiagnosticScreen({
           </p>
           <p className="mt-1.5 text-sm text-slate-500">
             {isStretch
-              ? "You aced the diagnostic — nice. Let's stretch you with a harder idea."
+              ? skipped > 0
+                ? "You skipped some questions — let's stretch you with a harder idea and see what sticks."
+                : "You aced the diagnostic — nice. Let's stretch you with a harder idea."
               : "This is the misconception behind your wrong answers. Let's fix it."}
           </p>
         </div>
@@ -126,6 +132,16 @@ export function DiagnosticScreen({
               <span className="flex-1">{opt}</span>
             </button>
           ))}
+        </div>
+
+        <div className="mt-3 flex justify-end">
+          <button
+            onClick={onSkip}
+            disabled={loading}
+            className="rounded-full border border-slate-200 bg-slate-100 px-3.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-200 disabled:opacity-60"
+          >
+            Skip this question →
+          </button>
         </div>
       </div>
       <p className="text-center text-xs text-slate-400">

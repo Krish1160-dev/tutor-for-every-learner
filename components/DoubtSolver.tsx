@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { postJSON } from "@/lib/client";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { LANGUAGES, type DoubtSolution, type Language } from "@/lib/types";
+import { BackButton } from "./BackButton";
 import { Spinner } from "./ui";
 
 const DISCLAIMER =
@@ -141,20 +142,34 @@ export function DoubtSolver({ language = "English" }: { language?: Language }) {
           />
 
           <div className="relative flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-white shadow-soft sm:rounded-3xl">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
-              <div>
+            <div className="border-b border-slate-100 px-5 py-4">
+              <div className="flex items-center justify-between gap-3">
+                <BackButton
+                  onBack={() => {
+                    if (solution) {
+                      // Step back to the photo and note without losing them.
+                      setSolution(null);
+                      setError(null);
+                    } else {
+                      close();
+                    }
+                  }}
+                  label={solution ? "Back to photo" : "Go to previous page"}
+                />
+                <button
+                  onClick={close}
+                  className="rounded-full px-2 py-1 text-sm text-slate-400 transition hover:bg-slate-100"
+                  aria-label="Close"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="mt-2.5">
                 <p className="text-sm font-bold text-ink">Camera doubt solver</p>
                 <p className="text-xs text-slate-500">
                   Photograph any textbook or exam question.
                 </p>
               </div>
-              <button
-                onClick={close}
-                className="rounded-full px-2 py-1 text-sm text-slate-400 transition hover:bg-slate-100"
-                aria-label="Close"
-              >
-                ✕
-              </button>
             </div>
 
             <div className="flex-1 overflow-y-auto px-5 py-4">

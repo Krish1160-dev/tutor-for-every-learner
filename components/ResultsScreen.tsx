@@ -212,7 +212,8 @@ function ReviewList({
     <div className="space-y-3">
       {questions.map((q, i) => {
         const chosen = answers[i];
-        const correct = chosen === q.correct;
+        const answered = typeof chosen === "number" && chosen >= 0;
+        const correct = answered && chosen === q.correct;
         return (
           <div
             key={i}
@@ -223,12 +224,20 @@ function ReviewList({
             </p>
 
             <div className="mt-2 space-y-1 text-xs">
-              <p className={correct ? "text-mint-700" : "text-rose-700"}>
+              <p
+                className={
+                  correct
+                    ? "text-mint-700"
+                    : answered
+                    ? "text-rose-700"
+                    : "text-slate-500"
+                }
+              >
                 <span className="font-semibold">Your answer:</span>{" "}
-                {typeof chosen === "number"
+                {answered
                   ? `${LETTERS[chosen] ?? ""} ${q.options[chosen] ?? ""}`
-                  : "Not answered"}
-                {typeof chosen === "number" && (correct ? " ✓" : " ✗")}
+                  : "Skipped — not attempted"}
+                {answered && (correct ? " ✓" : " ✗")}
               </p>
               {!correct && (
                 <p className="text-slate-700">

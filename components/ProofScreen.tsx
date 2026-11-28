@@ -13,6 +13,7 @@ type Props = {
   loading: boolean;
   error: string | null;
   onAnswer: (choice: number) => void;
+  onSkip: () => void;
   onRetry: () => void;
 };
 
@@ -23,6 +24,7 @@ export function ProofScreen({
   loading,
   error,
   onAnswer,
+  onSkip,
   onRetry,
 }: Props) {
   if (loading && questions.length === 0) {
@@ -73,6 +75,16 @@ export function ProofScreen({
               <span className="flex-1">{opt}</span>
             </button>
           ))}
+        </div>
+
+        <div className="mt-3 flex justify-end">
+          <button
+            onClick={onSkip}
+            disabled={loading}
+            className="rounded-full border border-slate-200 bg-slate-100 px-3.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-200 disabled:opacity-60"
+          >
+            Skip this question →
+          </button>
         </div>
       </div>
       <p className="text-center text-xs text-slate-400">
