@@ -20,7 +20,7 @@ export function ErrorBox({
       {onRetry && (
         <button
           onClick={onRetry}
-          className="self-start rounded-full bg-white px-3 py-1 text-xs font-semibold text-rose-700 ring-1 ring-rose-200 transition hover:bg-rose-100"
+          className="min-h-[40px] self-start rounded-full bg-white px-3.5 py-2 text-xs font-semibold text-rose-700 ring-1 ring-rose-200 transition hover:bg-rose-100 sm:min-h-0 sm:px-3 sm:py-1"
         >
           Retry
         </button>

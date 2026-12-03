@@ -113,7 +113,7 @@ export function PyqHub({ language, busy, onStart }: Props) {
             <button
               onClick={() => startPaper(p)}
               disabled={busy}
-              className="shrink-0 rounded-full bg-brand-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60"
+              className="min-h-[40px] shrink-0 rounded-full bg-brand-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60 sm:min-h-0 sm:px-3.5 sm:py-1.5"
             >
               {busy ? <Spinner className="h-3.5 w-3.5" /> : "Start"}
             </button>
@@ -159,7 +159,7 @@ function YearPill({
   return (
     <button
       onClick={onClick}
-      className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+      className={`min-h-[40px] shrink-0 rounded-full px-4 py-2 text-xs font-semibold transition sm:min-h-0 sm:px-3.5 sm:py-1.5 ${
         active
           ? "bg-ink text-white"
           : "bg-white text-slate-600 ring-1 ring-black/5 hover:bg-slate-50"

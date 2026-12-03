@@ -16,6 +16,12 @@ body {
   margin: 0;
 }
 
+/* iOS inflates text in landscape unless this is pinned. */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 body {
   min-height: 100dvh;
   color: #12132b;
@@ -124,4 +130,62 @@ body {
 }
 .katex-scope {
   scrollbar-width: thin;
+}
+
+/* ---------------------------------------------------------------------------
+   Touch phones (Android + iOS)
+   ------------------------------------------------------------------------- */
+button,
+a,
+[role="button"],
+summary,
+label[for] {
+  touch-action: manipulation;
+}
+
+/* One visible focus ring for keyboard and switch-access users. */
+:where(button, a, input, textarea, select, summary):focus-visible {
+  outline: 2px solid #6366f1;
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  /* A fixed background repaints on every scroll frame in iOS Safari. */
+  body {
+    background-attachment: scroll;
+  }
+
+  /* iOS Safari zooms the page when a focused field is smaller than 16px.
+     That zoom is what makes a form feel broken on a phone. */
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+
+  /* Comfortable tap targets (Apple HIG 44px, Material 48px). */
+  .chip {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@layer utilities {
+  /* Keep fixed controls and sheet footers above the home indicator. */
+  .pb-safe {
+    padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  }
+  .bottom-safe {
+    bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+  }
 }

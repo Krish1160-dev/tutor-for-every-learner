@@ -171,7 +171,7 @@ export function ChapterReader({
   }).toString()}`;
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 pb-24 pt-5 sm:px-6">
+    <div className="mx-auto w-full max-w-3xl px-4 pb-28 pt-5 sm:px-6">
       <div className="flex items-center justify-between gap-3">
         <BackButton href={browseHref} />
         <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-500 ring-1 ring-black/5">
@@ -205,7 +205,7 @@ export function ChapterReader({
               key={l}
               onClick={() => setLang(l)}
               aria-pressed={lang === l}
-              className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+              className={`min-h-[38px] rounded-full px-3 py-1.5 text-xs font-semibold transition sm:min-h-0 sm:px-2.5 sm:py-1 sm:text-[11px] ${
                 lang === l
                   ? "bg-brand-600 text-white"
                   : "bg-white text-slate-600 ring-1 ring-black/5 hover:bg-slate-50"
@@ -227,7 +227,7 @@ export function ChapterReader({
               key={t.id}
               onClick={() => setTab(t.id)}
               aria-current={tab === t.id}
-              className={`shrink-0 rounded-full px-3.5 py-2 text-xs font-semibold transition ${
+              className={`shrink-0 rounded-full px-4 py-2.5 text-[13px] font-semibold transition sm:px-3.5 sm:py-2 sm:text-xs ${
                 tab === t.id
                   ? "bg-brand-600 text-white shadow-soft"
                   : "bg-white text-slate-600 ring-1 ring-black/5 hover:bg-slate-50"
@@ -513,7 +513,7 @@ function FormulaCardView({
           <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">
             Symbols & SI units
           </p>
-          <div className="mt-1.5 overflow-hidden rounded-xl ring-1 ring-black/5">
+          <div className="scroll-thin mt-1.5 overflow-x-auto rounded-xl ring-1 ring-black/5">
             <table className="w-full border-collapse text-left text-xs">
               <thead className="bg-slate-50 text-slate-500">
                 <tr>

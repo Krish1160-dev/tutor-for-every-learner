@@ -1,6 +1,6 @@
 # PROGRESS / HANDOFF — A Tutor for Every Learner
 
-> Last updated: Wed 25 Nov 2026
+> Last updated: Thu 03 Dec 2026
 > Problem statement: **"A tutor for every learner"**
 > Goal: find a learner's exact gap → teach it → **prove** improvement. No streaks, badges or leaderboards.
 
@@ -14,11 +14,13 @@
 
 - `v1` — original universal-topic tutor (`47c5b97`).
 - `v2` — NCERT Class 6–12 + JEE PYQ hub (`7c0a042`).
-- `v3` — full-page chapter reader, exam notes, KaTeX formula sheet, camera doubt solver, Supabase auth + shared cache (**built, typechecked, browser-verified locally; not yet committed**).
+- `v3` — full-page chapter reader, exam notes, KaTeX formula sheet, camera doubt solver, Supabase auth + shared cache (`053da5d`).
+- `v4` — skip on every question, subdued half-width **Skip to Proof**, back button on every screen (`eaf9a00`, pushed).
+- `v4.1` — touch/mobile pass: 44px tap targets, 16px inputs (no iOS zoom), safe-area padding, sheet scroll lock, focus rings, reduced-motion support.
 - GitHub CLI is authenticated as **Krish1160-dev**.
-- Dev server runs on <http://localhost:3000>.
+- Production server runs on <http://localhost:3000> (`npm start`).
 
-### Verified working (v3)
+### Verified working
 
 - [x] `tsc --noEmit` clean and `npm run build` passes (15 routes, 11 API routes).
 - [x] Chapter list rows are **links**, not inline accordions → `/chapter/[standard]/[subject]/[chapter]`.
@@ -32,6 +34,11 @@
 - [x] **Gemini 3.1 Flash-Lite** generation: notes 6.9 s, formula sheet 5.9 s, 5-question diagnostic 5.1 s.
 - [x] **Telugu notes** verified in the API: 1,687 Telugu characters, clean Unicode.
 - [x] Earlier v2 checks still hold: Electricity loop **1/5 → 5/5**, JEE paper loop with solutions, tutor + free-text judge.
+- [x] **Phone layout at 305–390px**: zero horizontal overflow on hub, chapter reader, notes, formula sheet, diagnostic, tutor, proof, results and the camera sheet.
+- [x] **Tap targets**: back/skip/chips/tabs/close/solve are 40–44px; options are 59–60px; inputs are 16px so iOS never zooms.
+- [x] **Skip flow**: answered 2/5 on the diagnostic, skipped all 5 proof questions → `2/5 → 0/5`, five “Skipped — not attempted” labels, no invented misconception.
+- [x] **Camera sheet on a short screen** (380px tall): panel caps at 92dvh and its body scrolls, so the Solve button stays reachable.
+- [x] `prefers-reduced-motion` honoured; body scroll locks while the sheet is open.
 
 ### Not yet verified
 
@@ -89,7 +96,7 @@ components/
   ChapterCard.tsx          # link row to the reader
   StudyHub.tsx · ChapterBrowser.tsx · PyqHub.tsx
   DiagnosticScreen.tsx · TutorScreen.tsx · ProofScreen.tsx · ResultsScreen.tsx
-  Shell.tsx · ui.tsx
+  Shell.tsx · ui.tsx · BackButton.tsx
 lib/
   types.ts                 # + ExamNotes, FormulaSheet, DoubtSolution
   prompts.ts               # + examNotesPrompt, formulaSheetPrompt, doubtSystemPrompt
@@ -109,8 +116,8 @@ README.md · DEMO.md · PROGRESS.md
 
 ## 4. Next steps
 
-1. **Create the Supabase project**, run `supabase/schema.sql`, paste the three keys, enable Google/Email auth, add `/auth/callback` to Redirect URLs. Verify: first chapter load writes a `chapter_cache` row, second load returns `source: "cache"`.
-2. **Commit + push v3.1** (Gemini 3.1 Flash-Lite, tolerant doubt validator, chip scrolling).
+1. **Commit + push v4.1** (phone pass). Done if this file is on `main`.
+2. **Create the Supabase project**, run `supabase/schema.sql`, paste the three keys, enable Google/Email auth, add `/auth/callback` to Redirect URLs. Verify: first chapter load writes a `chapter_cache` row, second load returns `source: "cache"`.
 3. **Deploy to Vercel** (`vercel link`, add env vars, `vercel --prod`), then add the live URL to Supabase Redirect URLs.
 4. **Rotate the Groq key** — it was pasted into chat. Update `.env.local` and Vercel.
 5. **Test the live link on a phone**: one chapter run, one camera doubt, one JEE paper.
@@ -135,7 +142,7 @@ README.md · DEMO.md · PROGRESS.md
 ## 6. Credentials (never commit)
 
 - [x] `GROQ_API_KEY` in `.env.local` (git-ignored).
-- [ ] `GEMINI_API_KEY` — **needed for the camera solver**.
+- [x] `GEMINI_API_KEY` in `.env.local` (git-ignored) — camera solver + all generation verified.
 - [ ] `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`.
 - [ ] Set all of the above in Vercel env.
 - [ ] Rotate the Groq key (was shared in chat).

@@ -65,7 +65,7 @@ export function BackButton({
     <button
       type="button"
       onClick={go}
-      className={`inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 ring-1 ring-black/5 transition hover:bg-slate-50 ${className}`}
+      className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-[13px] font-semibold text-slate-600 ring-1 ring-black/5 transition hover:bg-slate-50 sm:min-h-0 sm:px-3 sm:py-1.5 sm:text-xs ${className}`}
     >
       <span aria-hidden>←</span>
       {label}

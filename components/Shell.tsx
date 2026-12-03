@@ -18,7 +18,7 @@ export function Shell({
   children: ReactNode;
 }) {
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col px-4 pb-10 pt-5 sm:px-6">
+    <div className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col px-4 pb-28 pt-5 sm:px-6 sm:pb-10">
       {onBack && (
         <div className="mb-3 flex">
           <BackButton onBack={onBack} />
@@ -26,23 +26,23 @@ export function Shell({
       )}
 
       <header className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className="grid h-10 w-10 place-items-center rounded-2xl bg-brand-600 text-lg text-white shadow-soft">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-brand-600 text-lg text-white shadow-soft">
             🎓
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="text-sm font-bold leading-tight text-ink">
               A Tutor for Every Learner
             </p>
             <p className="text-xs text-slate-500">Find the gap · Teach it · Prove it</p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <AuthButton />
           {onReset && (
             <button
               onClick={onReset}
-              className="rounded-full px-3 py-1.5 text-xs font-medium text-slate-500 ring-1 ring-black/5 transition hover:bg-white"
+              className="min-h-[44px] rounded-full px-3.5 py-2 text-xs font-medium text-slate-500 ring-1 ring-black/5 transition hover:bg-white sm:min-h-0 sm:px-3 sm:py-1.5"
             >
               Start over
             </button>

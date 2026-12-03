@@ -83,7 +83,7 @@ export function AuthButton() {
         </span>
         <button
           onClick={() => void signOut()}
-          className="rounded-full px-3 py-1.5 text-xs font-medium text-slate-500 ring-1 ring-black/5 transition hover:bg-white"
+          className="min-h-[44px] rounded-full px-3.5 py-2 text-xs font-medium text-slate-500 ring-1 ring-black/5 transition hover:bg-white sm:min-h-0 sm:px-3 sm:py-1.5"
         >
           Sign out
         </button>
@@ -95,14 +95,14 @@ export function AuthButton() {
     <div className="relative">
       <button
         onClick={() => setMode(mode === "closed" ? "panel" : "closed")}
-        className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-brand-700 ring-1 ring-brand-100 transition hover:bg-brand-50"
+        className="min-h-[44px] rounded-full bg-white px-3.5 py-2 text-xs font-semibold text-brand-700 ring-1 ring-brand-100 transition hover:bg-brand-50 sm:min-h-0 sm:px-3 sm:py-1.5"
         aria-expanded={mode !== "closed"}
       >
         Sign in
       </button>
 
       {mode !== "closed" && (
-        <div className="absolute right-0 top-10 z-50 w-72 rounded-2xl bg-white p-4 shadow-soft ring-1 ring-black/5">
+        <div className="absolute right-0 top-12 z-50 w-72 max-w-[calc(100vw-2rem)] rounded-2xl bg-white p-4 shadow-soft ring-1 ring-black/5 sm:top-10">
           {mode === "sent" ? (
             <div className="space-y-2">
               <p className="text-sm font-semibold text-ink">Check your inbox</p>

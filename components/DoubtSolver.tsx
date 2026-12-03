@@ -64,6 +64,31 @@ export function DoubtSolver({ language = "English" }: { language?: Language }) {
     setLang(language);
   }, [language]);
 
+  // A sheet over a scrolling page should lock the page and answer Escape.
+  useEffect(() => {
+    if (!open) return;
+
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (solution) {
+        setSolution(null);
+        setError(null);
+      } else {
+        setOpen(false);
+        setError(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+
+    return () => {
+      document.body.style.overflow = previous;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open, solution]);
+
   const close = useCallback(() => {
     setOpen(false);
     setError(null);
@@ -124,7 +149,7 @@ export function DoubtSolver({ language = "English" }: { language?: Language }) {
           setOpen(true);
           setError(null);
         }}
-        className="fixed bottom-5 right-4 z-40 flex items-center gap-2 rounded-full bg-brand-600 px-4 py-3 text-sm font-semibold text-white shadow-soft ring-1 ring-white/20 transition hover:bg-brand-700 active:scale-[0.98] sm:bottom-6 sm:right-6"
+        className="bottom-safe fixed right-4 z-40 flex items-center gap-2 rounded-full bg-brand-600 px-4 py-3 text-sm font-semibold text-white shadow-soft ring-1 ring-white/20 transition hover:bg-brand-700 active:scale-[0.98] sm:bottom-6 sm:right-6"
         aria-label="Ask a doubt with a photo"
       >
         <span aria-hidden className="text-base">
@@ -141,7 +166,12 @@ export function DoubtSolver({ language = "English" }: { language?: Language }) {
             onClick={close}
           />
 
-          <div className="relative flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-white shadow-soft sm:rounded-3xl">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Camera doubt solver"
+            className="relative flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-white shadow-soft sm:rounded-3xl"
+          >
             <div className="border-b border-slate-100 px-5 py-4">
               <div className="flex items-center justify-between gap-3">
                 <BackButton
@@ -158,7 +188,7 @@ export function DoubtSolver({ language = "English" }: { language?: Language }) {
                 />
                 <button
                   onClick={close}
-                  className="rounded-full px-2 py-1 text-sm text-slate-400 transition hover:bg-slate-100"
+                  className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-sm text-slate-400 transition hover:bg-slate-100"
                   aria-label="Close"
                 >
                   ✕
@@ -172,7 +202,7 @@ export function DoubtSolver({ language = "English" }: { language?: Language }) {
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto px-5 py-4">
+            <div className="flex-1 overflow-y-auto overscroll-contain px-5 pb-[calc(1rem_+_env(safe-area-inset-bottom))] pt-4 sm:pb-4">
               {solution ? (
                 <SolutionView solution={solution} />
               ) : (
@@ -200,7 +230,7 @@ export function DoubtSolver({ language = "English" }: { language?: Language }) {
                           setSolution(null);
                           if (inputRef.current) inputRef.current.value = "";
                         }}
-                        className="absolute right-2 top-2 rounded-full bg-white/90 px-2.5 py-1 text-xs font-semibold text-slate-600 ring-1 ring-black/5"
+                        className="absolute right-2 top-2 rounded-full bg-white/90 px-3 py-2 text-xs font-semibold text-slate-600 ring-1 ring-black/5"
                       >
                         Retake
                       </button>
@@ -250,7 +280,7 @@ export function DoubtSolver({ language = "English" }: { language?: Language }) {
                           key={l}
                           onClick={() => setLang(l)}
                           aria-pressed={lang === l}
-                          className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                          className={`min-h-[38px] rounded-full px-3.5 py-2 text-xs font-semibold transition ${
                             lang === l
                               ? "bg-brand-600 text-white"
                               : "bg-slate-100 text-slate-600 hover:bg-slate-200"
@@ -286,10 +316,10 @@ export function DoubtSolver({ language = "English" }: { language?: Language }) {
             </div>
 
             {solution && (
-              <div className="border-t border-slate-100 px-5 py-3">
+              <div className="border-t border-slate-100 px-5 pb-safe pt-3">
                 <button
                   onClick={reset}
-                  className="w-full rounded-xl bg-slate-100 px-3 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-200"
+                  className="min-h-[44px] w-full rounded-xl bg-slate-100 px-3 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-200"
                 >
                   Solve another question
                 </button>
