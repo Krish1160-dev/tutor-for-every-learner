@@ -579,17 +579,28 @@ export function sanitizeDoubtSolution(input: unknown): DoubtSolution {
     return undefined;
   };
 
-  const given = text(pick("given", "givenData", "given_data", "data"));
-  const concept = text(
+  // Keep LaTeX intact here: the UI renders $...$ with KaTeX. Do NOT run these
+  // fields through plainMath, which would destroy \log, \theta and \frac.
+  const subject = str(
+    pick("subject", "subjectTopic", "subject_topic", "topic")
+  );
+  const question = str(
+    pick("question", "transcription", "questionRead", "question_read")
+  );
+  const given = str(pick("given", "givenData", "given_data", "data"));
+  const concept = str(
     pick("concept", "conceptUsed", "concept_used", "formula", "method")
   );
-  const rawAnswer = text(
+  const rawAnswer = str(
     pick("finalAnswer", "final_answer", "answer", "final", "result")
   );
-  const steps = strList(
-    o.steps ?? o.solution_steps ?? o.solution ?? o.working,
-    10
+  const verification = str(
+    pick("verification", "check", "selfCheck", "self_check")
   );
+  const rawSteps = o.steps ?? o.solution_steps ?? o.solution ?? o.working;
+  const steps = Array.isArray(rawSteps)
+    ? rawSteps.map((s) => str(s)).filter(Boolean).slice(0, 12)
+    : [];
 
   // Never lose a correct working just because the last key is missing.
   const finalAnswer =
@@ -600,9 +611,12 @@ export function sanitizeDoubtSolution(input: unknown): DoubtSolution {
   }
 
   return {
+    ...(subject ? { subject } : {}),
+    ...(question ? { question } : {}),
     given: given || "Not clearly readable from the image.",
     concept: concept || "—",
     steps,
+    ...(verification ? { verification } : {}),
     finalAnswer,
   };
 }

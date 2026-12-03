@@ -76,10 +76,41 @@ export async function POST(request: Request) {
     return NextResponse.json({ solution });
   } catch (err) {
     console.error("[api/doubt]", err);
-    const { message, status } = errorResponse(
-      err,
-      "Could not read that photo. Try better light, hold steady, and capture just the question."
-    );
-    return NextResponse.json({ error: message }, { status });
+    const fallback =
+      "Could not solve that photo. Try better light, hold steady, and capture just the question.";
+    const { message, status } = errorResponse(err, fallback);
+    // Surface the real failure instead of a generic catch-all, but keep raw
+    // provider bodies short and readable on a phone.
+    const detail =
+      status === 400
+        ? message
+        : userFacingVisionError(err) || message;
+    return NextResponse.json({ error: detail }, { status });
   }
+}
+
+function userFacingVisionError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+
+  if (/429|rate.?limit|quota|too many requests/i.test(raw)) {
+    return "The AI is handling too many requests right now. Please try again in a few seconds.";
+  }
+  if (/503|high demand|overload|unavailable/i.test(raw)) {
+    return "The AI model is temporarily overloaded. Please try again in a few seconds.";
+  }
+  if (/401|403|invalid.*key|api.?key/i.test(raw)) {
+    return "The AI key is not working. Check the server environment.";
+  }
+  if (/abort|timeout|timed out/i.test(raw)) {
+    return "The AI took too long to read the photo. Try a smaller, clearer crop.";
+  }
+  if (/unreadable|no final answer|empty text|JSON/i.test(raw)) {
+    return "The AI could not read a clear answer from that photo. Try a closer, brighter shot of just the question.";
+  }
+  if (/MISSING_GEMINI_KEY|MISSING_GROQ_KEY/i.test(raw)) {
+    return "Camera solving is not configured on the server yet.";
+  }
+
+  // Last resort: the provider's own message, trimmed to a phone-friendly size.
+  return raw.replace(/\s+/g, " ").slice(0, 220);
 }

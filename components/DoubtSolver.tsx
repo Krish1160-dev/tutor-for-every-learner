@@ -6,6 +6,7 @@ import { postJSON } from "@/lib/client";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { LANGUAGES, type DoubtSolution, type Language } from "@/lib/types";
 import { BackButton } from "./BackButton";
+import { MathInline } from "./Math";
 import { Spinner } from "./ui";
 
 const DISCLAIMER =
@@ -29,10 +30,10 @@ async function loadImage(file: File): Promise<HTMLImageElement> {
 
 /** Shrink phone photos before upload so the request stays well under limits. */
 async function downscale(
-  file: File,
-  maxSide = 1500
-): Promise<{ dataUrl: string; mimeType: string }> {
+  file: File
+): Promise<{ dataUrl: string; mimeType: string; bytes: number }> {
   const img = await loadImage(file);
+  const maxSide = 1024;
   const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
   const width = Math.max(1, Math.round(img.width * scale));
   const height = Math.max(1, Math.round(img.height * scale));
@@ -43,11 +44,23 @@ async function downscale(
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Could not process that image.");
 
+  // Phone cameras often include a transparent or dark background; white paper
+  // stock makes handwriting far easier for the vision model to read.
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, width, height);
   ctx.drawImage(img, 0, 0, width, height);
 
-  return { dataUrl: canvas.toDataURL("image/jpeg", 0.82), mimeType: "image/jpeg" };
+  // Start at the requested 1024 px / 0.8 JPEG. If the result is still over
+  // ~250 KB, step the quality down rather than sending a huge payload.
+  let quality = 0.8;
+  let dataUrl = canvas.toDataURL("image/jpeg", quality);
+  while (dataUrl.length > 340_000 && quality > 0.5) {
+    quality = Math.max(0.5, quality - 0.1);
+    dataUrl = canvas.toDataURL("image/jpeg", quality);
+  }
+
+  const bytes = Math.round(((dataUrl.length - dataUrl.indexOf(",") - 1) * 3) / 4);
+  return { dataUrl, mimeType: "image/jpeg", bytes };
 }
 
 export function DoubtSolver({ language = "English" }: { language?: Language }) {
@@ -335,19 +348,32 @@ export function DoubtSolver({ language = "English" }: { language?: Language }) {
 function SolutionView({ solution }: { solution: DoubtSolution }) {
   return (
     <div className="space-y-4">
-      <Section title="1. Given data" tone="slate">
-        <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
-          {solution.given}
+      <Section title="1. Subject & Question Read" tone="slate">
+        {solution.subject && (
+          <p className="mb-2 inline-flex rounded-full bg-brand-100 px-2.5 py-1 text-[11px] font-bold text-brand-700">
+            {solution.subject}
+          </p>
+        )}
+        {solution.question && (
+          <p className="mb-2 rounded-xl bg-white/70 px-3 py-2 text-sm font-medium leading-relaxed text-ink ring-1 ring-black/5">
+            <RichText text={solution.question} />
+          </p>
+        )}
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+          Given / assumptions
+        </p>
+        <p className="mt-0.5 text-sm leading-relaxed text-slate-700">
+          <RichText text={solution.given} />
         </p>
       </Section>
 
-      <Section title="2. Concept / formula used" tone="brand">
-        <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
-          {solution.concept}
+      <Section title="2. Concept / Formula / Rule Used" tone="brand">
+        <p className="text-sm leading-relaxed text-slate-700">
+          <RichText text={solution.concept} />
         </p>
       </Section>
 
-      <Section title="3. Step-by-step solution" tone="slate">
+      <Section title="3. Step-by-Step Solution" tone="slate">
         <ol className="space-y-2">
           {solution.steps.map((step, i) => (
             <li
@@ -357,15 +383,23 @@ function SolutionView({ solution }: { solution: DoubtSolution }) {
               <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-brand-100 text-[10px] font-bold text-brand-700">
                 {i + 1}
               </span>
-              <span className="whitespace-pre-wrap">{step}</span>
+              <span className="min-w-0">
+                <RichText text={step} />
+              </span>
             </li>
           ))}
         </ol>
+        {solution.verification && (
+          <div className="mt-2.5 rounded-xl bg-white/70 px-3 py-2 text-xs leading-relaxed text-slate-600 ring-1 ring-black/5">
+            <span className="font-bold text-slate-700">Check: </span>
+            <RichText text={solution.verification} />
+          </div>
+        )}
       </Section>
 
-      <Section title="4. Final answer" tone="mint">
-        <p className="whitespace-pre-wrap text-sm font-semibold leading-relaxed text-mint-600">
-          {solution.finalAnswer}
+      <Section title="4. Final Answer" tone="mint">
+        <p className="text-sm font-semibold leading-relaxed text-mint-600">
+          <RichText text={solution.finalAnswer} />
         </p>
       </Section>
 
@@ -373,6 +407,39 @@ function SolutionView({ solution }: { solution: DoubtSolution }) {
         {DISCLAIMER}
       </p>
     </div>
+  );
+}
+
+/**
+ * Renders model prose with inline LaTeX. The vision prompt writes maths as
+ * $...$ so JSON escaping cannot silently corrupt \log, \theta or \frac.
+ */
+function RichText({ text }: { text: string }) {
+  if (!text) return null;
+
+  const parts = text.split(
+    /(\$\$[\s\S]+?\$\$|\$[^$\n]+\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\))/g
+  );
+
+  return (
+    <span className="whitespace-pre-wrap">
+      {parts.map((part, i) => {
+        if (!part) return null;
+        if (part.startsWith("$$") && part.endsWith("$$")) {
+          return <MathInline key={i} latex={part.slice(2, -2).trim()} />;
+        }
+        if (part.startsWith("$") && part.endsWith("$")) {
+          return <MathInline key={i} latex={part.slice(1, -1).trim()} />;
+        }
+        if (part.startsWith("\\[") && part.endsWith("\\]")) {
+          return <MathInline key={i} latex={part.slice(2, -2).trim()} />;
+        }
+        if (part.startsWith("\\(") && part.endsWith("\\)")) {
+          return <MathInline key={i} latex={part.slice(2, -2).trim()} />;
+        }
+        return <span key={i}>{part}</span>;
+      })}
+    </span>
   );
 }
 

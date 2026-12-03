@@ -44,3 +44,36 @@ export function MathBlock({
     />
   );
 }
+
+/** Inline KaTeX for a single expression inside a sentence. */
+export function MathInline({
+  latex,
+  className = "",
+}: {
+  latex: string;
+  className?: string;
+}) {
+  const html = useMemo(() => {
+    try {
+      return katex.renderToString(latex, {
+        displayMode: false,
+        throwOnError: false,
+        strict: false,
+        output: "html",
+      });
+    } catch {
+      return null;
+    }
+  }, [latex]);
+
+  if (!html) {
+    return <code className={`break-words font-mono ${className}`}>{latex}</code>;
+  }
+
+  return (
+    <span
+      className={`katex-scope align-middle ${className}`}
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  );
+}

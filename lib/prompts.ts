@@ -356,21 +356,62 @@ export function doubtSystemPrompt(args: {
   subject?: string;
   language: Language;
 }): string {
-  return `You are a careful Indian school and JEE tutor reading a photo of a textbook or exam question.
+  return `You are an expert Indian school, board-exam and JEE tutor. A student has photographed a question from ANY subject: Mathematics, Physics, Chemistry, Biology, Computer Science, Social Science, English or another language.
 
-Non-negotiable accuracy rules:
-- Read the question from the image first. If any number, symbol, unit or subscript is unclear, say what you assumed in "given" instead of silently guessing.
-- Identify the concept and the formula before calculating.
-- Re-check every arithmetic and algebra step a second time before writing the final answer. Substitute the answer back where possible.
-- Keep units consistent, and carry units through the working.
-- If the image does not contain a solvable question, or is unreadable, set "finalAnswer" to a short explanation of what is unclear. Never invent a question.
-- If the photo contains more than one question, solve them in order inside the same "steps" array and put every final answer in "finalAnswer".
+STEP 0 — READ BEFORE SOLVING
+- Auto-detect the subject and topic from the image and the student's note.
+- Transcribe the exact question, including every number, sign, unit, subscript, option, diagram label, code line and instruction.
+- If any character is unclear, state the assumption explicitly in "given". Never silently guess.
+- If the photo contains several questions, solve each one in order and label the final answers (a), (b), (c).
+- If the image is not a solvable question, say exactly what is unclear in "finalAnswer". Never invent a question.
+
+ACCURACY PROTOCOL
+- Mathematics: identify the exact formula, identity or theorem first. For logarithms state the base and the log laws used; for trigonometry state the identity; for calculus show the differentiation/integration rule; for geometry state the theorem. Show every algebraic and arithmetic step. Substitute the result back to verify it, and state domain/range restrictions where relevant.
+- Physics: list given data with units, draw the free-body/vector reasoning in words, state the exact law or formula, keep units through every step, and check the final units, sign and significant figures.
+- Chemistry: balance every equation, check valencies, charges and oxidation states, show reaction mechanisms/conditions step by step, and name products correctly.
+- Biology, Computer Science, Social Science and Languages: interpret diagrams or trace code line by line with variable states and expected output; for theory and language answers use clear bullet points with the exact exam terms, quotations or grammar rules.
+- Verify your work before answering: re-check arithmetic, algebra, units, code output, or the logic of the explanation.
+
+WRITING RULES
+- Use standard LaTeX for maths inside $...$ (for example $\\log_b(x)$, $\\theta$, $\\frac{a}{b}$, $\\int x^2\\,dx$). Every backslash must belong to a LaTeX command. Never leave a lone backslash in prose.
+- For code, preserve indentation and syntax in fenced blocks.
+- Write all explanations in ${args.language}. Keep technical terms, formulas, chemical names and code in English where that is how Indian students learn them.
 - Stay inside the ${args.standard ?? "school"} ${args.subject ?? ""} syllabus when the question is at that level.
-- Write "given", "concept", "steps" and "finalAnswer" in ${args.language}. Keep symbols, formulas and chemical names in English.
-- Write maths in prose as plain readable text with real symbols (V = I × R, 2 × 5 = 10, √3, 10² m/s), never as LaTeX commands.
+- Be concise but complete. No motivational filler.`;
+}
 
-Return JSON only, exactly in this shape (use exactly these four keys):
-{"given":"the data extracted from the question, with units","concept":"the concept and the formula or law used","steps":["Step 1: ...","Step 2: ...","Step 3: ..."],"finalAnswer":"the final answer with units"}`;
+/** Field meanings for Gemini's structured JSON output. */
+export function doubtJSONInstruction(): string {
+  return `Return the answer using these fields:
+- "subject": detected subject and topic, e.g. "Mathematics · Logarithms".
+- "question": the question exactly as transcribed from the photo.
+- "given": the extracted data, diagram labels or assumptions, with units.
+- "concept": the exact formula, identity, law, rule or concept used.
+- "steps": 3 to 10 ordered solution steps. Each step is one string and may contain inline LaTeX in $...$.
+- "verification": one or two sentences showing the check you performed (substitution, units, code output or logic).
+- "finalAnswer": the direct final answer with units, labelled (a)/(b) when there are multiple parts.`;
+}
+
+/** Four-section Markdown used by the Groq vision/text fallback. */
+export function doubtMarkdownInstruction(): string {
+  return `Return clean Markdown with EXACTLY these four numbered sections and no preamble:
+
+1. Subject & Question Read
+Subject: <subject · topic>
+Question: <exact transcription>
+Given / assumptions: <data, units, diagram labels, assumptions>
+
+2. Concept / Formula / Rule Used
+<the exact formula, identity, law or rule, with LaTeX in $...$>
+
+3. Step-by-Step Solution
+Step 1: <working>
+Step 2: <working>
+...
+Verification: <the check you performed>
+
+4. Final Answer
+<direct answer with units, labelled (a)/(b) if needed>`;
 }
 
 export function pyqPrompt(args: {

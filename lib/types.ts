@@ -131,9 +131,15 @@ export type FormulaSheet = {
 
 /** Structured answer returned by the camera doubt solver. */
 export type DoubtSolution = {
+  /** Auto-detected subject and topic, e.g. "Mathematics · Logarithms". */
+  subject?: string;
+  /** The question exactly as transcribed from the photo. */
+  question?: string;
   given: string;
   concept: string;
   steps: string[];
+  /** The model's own check (substitution, units, expected output). */
+  verification?: string;
   finalAnswer: string;
 };
 
