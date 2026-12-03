@@ -63,6 +63,9 @@ export async function solveDoubtImage(args: {
 }): Promise<DoubtSolution> {
   const note = args.note?.trim();
   const errors: string[] = [];
+  // Stay inside Vercel's 60s function cap even when every provider stalls.
+  const deadline = Date.now() + 55_000;
+  const budgetLeft = () => deadline - Date.now();
 
   // ---- 1. Gemini structured output ------------------------------------
   if (process.env.GEMINI_API_KEY) {
@@ -78,6 +81,7 @@ export async function solveDoubtImage(args: {
   // ---- 2. Groq vision (image + note) ----------------------------------
   if (process.env.GROQ_API_KEY) {
     for (const model of GROQ_VISION_MODELS) {
+      if (budgetLeft() < 8_000) break;
       try {
         const raw = await callGroq({
           model,
@@ -94,6 +98,7 @@ export async function solveDoubtImage(args: {
               },
             },
           ],
+          timeoutMs: Math.min(18_000, budgetLeft() - 2_000),
         });
         return markdownToSolution(raw);
       } catch (err) {
@@ -104,12 +109,13 @@ export async function solveDoubtImage(args: {
     }
 
     // ---- 3. Groq text fallback (only when the note carries the question)
-    if (note) {
+    if (note && budgetLeft() > 6_000) {
       try {
         const raw = await callGroq({
           model: GROQ_TEXT_MODEL,
           system: `${doubtSystemPrompt(args)}\n\n${doubtMarkdownInstruction()}`,
           user: buildUserText(note, args),
+          timeoutMs: Math.min(15_000, budgetLeft() - 1_000),
         });
         return markdownToSolution(raw);
       } catch (err) {
@@ -139,7 +145,8 @@ async function solveWithGemini(
 
   const ai = new GoogleGenAI({
     apiKey,
-    httpOptions: { apiVersion: "v1beta", timeout: 30000 },
+    // Leave headroom for the cross-provider fallback inside Vercel's 60s cap.
+    httpOptions: { apiVersion: "v1beta", timeout: 20000 },
   });
 
   const systemInstruction = `${doubtSystemPrompt(args)}\n\n${doubtJSONInstruction()}`;
@@ -234,12 +241,16 @@ async function callGroq(opts: {
   model: string;
   system: string;
   user: string | unknown[];
+  timeoutMs?: number;
 }): Promise<string> {
   const key = process.env.GROQ_API_KEY;
   if (!key) throw new Error("MISSING_GROQ_KEY");
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 45000);
+  const timer = setTimeout(
+    () => controller.abort(),
+    Math.max(4_000, opts.timeoutMs ?? 18_000)
+  );
   try {
     const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",

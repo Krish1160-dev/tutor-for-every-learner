@@ -54,7 +54,7 @@ async function downscale(
   // ~250 KB, step the quality down rather than sending a huge payload.
   let quality = 0.8;
   let dataUrl = canvas.toDataURL("image/jpeg", quality);
-  while (dataUrl.length > 340_000 && quality > 0.5) {
+  while (dataUrl.length > 330_000 && quality > 0.5) {
     quality = Math.max(0.5, quality - 0.1);
     dataUrl = canvas.toDataURL("image/jpeg", quality);
   }
@@ -279,7 +279,7 @@ export function DoubtSolver({ language = "English" }: { language?: Language }) {
                       rows={2}
                       maxLength={400}
                       placeholder="e.g. I don't understand step 2, or solve only part (b)"
-                      className="w-full resize-none rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-200"
+                      className="w-full resize-none rounded-xl border border-slate-200 px-3 py-2 text-base outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-200 sm:text-sm"
                     />
                   </div>
 

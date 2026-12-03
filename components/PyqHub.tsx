@@ -99,7 +99,7 @@ export function PyqHub({ language, busy, onStart }: Props) {
         {papers.map((p) => (
           <div
             key={p.id}
-            className="flex items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 ring-1 ring-black/5 transition hover:ring-brand-200"
+            className="flex min-w-0 items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 ring-1 ring-black/5 transition hover:ring-brand-200"
           >
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-ink">

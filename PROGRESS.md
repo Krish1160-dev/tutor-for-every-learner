@@ -17,6 +17,7 @@
 - `v3` — full-page chapter reader, exam notes, KaTeX formula sheet, camera doubt solver, Supabase auth + shared cache (`053da5d`).
 - `v4` — skip on every question, subdued half-width **Skip to Proof**, back button on every screen (`eaf9a00`, pushed).
 - `v4.1` — touch/mobile pass: 44px tap targets, 16px inputs (no iOS zoom), safe-area padding, sheet scroll lock, focus rings, reduced-motion support.
+- `v4.2` — universal camera solver: 1024px / JPEG 0.8 compression (<250 KB), Gemini 3.5 Flash-Lite structured output, Groq fallback, auto subject/topic detection, KaTeX-safe 4-section answers, specific API errors.
 - GitHub CLI is authenticated as **Krish1160-dev**.
 - Production server runs on <http://localhost:3000> (`npm start`).
 
@@ -30,7 +31,8 @@
 - [x] **Practice & Diagnose** tab deep-links to `/?practice=1&…` and the home page starts the diagnostic on **Electricity 1 of 5** immediately.
 - [x] Floating **📷 Ask a doubt** button on every page; modal exposes `accept="image/*"` + `capture="environment"`, note field and language pills.
 - [x] Supabase-free mode: no keys → auth hidden, cache functions no-op, app fully usable.
-- [x] **Camera solver end-to-end** with a real photo: 4-part answer in **3.5 s**, correct results (10 V; x = 5), disclaimer shown.
+- [x] **Camera solver end-to-end** with real photos: 1.3 MB phone photo → 153 KB upload, 1024px JPEG, 4-section KaTeX answer in **3–9 s**, correct results, disclaimer shown; Maths and Chemistry verified.
+- [x] **Gemini 3.5 Flash-Lite** structured vision (`responseSchema`), with Gemini 3.1 Flash-Lite + Groq fallbacks and real API errors surfaced on screen.
 - [x] **Gemini 3.1 Flash-Lite** generation: notes 6.9 s, formula sheet 5.9 s, 5-question diagnostic 5.1 s.
 - [x] **Telugu notes** verified in the API: 1,687 Telugu characters, clean Unicode.
 - [x] Earlier v2 checks still hold: Electricity loop **1/5 → 5/5**, JEE paper loop with solutions, tutor + free-text judge.
