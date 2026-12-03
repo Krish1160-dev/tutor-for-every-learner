@@ -57,7 +57,9 @@ export function ResultsScreen({
       };
     }
     if (diag === q.correct) {
-      if (proof[i] && retest !== proof[i].correct) {
+      const answeredRetest =
+        proof[i] && typeof retest === "number" && retest >= 0;
+      if (answeredRetest && retest !== proof[i].correct) {
         return {
           concept,
           icon: "⚠️",
@@ -70,6 +72,14 @@ export function ResultsScreen({
         icon: "✅",
         label: "Already secure",
         className: "bg-mint-500/15 text-mint-700 ring-mint-500/30",
+      };
+    }
+    if (proof[i] && (typeof retest !== "number" || retest < 0)) {
+      return {
+        concept,
+        icon: "⏭️",
+        label: "Not retested",
+        className: "bg-slate-100 text-slate-600 ring-slate-200",
       };
     }
     if (proof[i] && retest === proof[i].correct) {
