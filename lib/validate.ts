@@ -8,6 +8,9 @@ import type {
   FormulaKind,
   FormulaSheet,
   JudgeResult,
+  Lesson,
+  LessonExample,
+  LessonPoint,
   Question,
   SolvedExample,
   TutorTurn,
@@ -73,7 +76,15 @@ export function sanitizeQuestions(
 
     const solution =
       typeof q.solution === "string" && q.solution.trim()
-        ? q.solution.trim()
+        ? text(q.solution)
+        : undefined;
+    const keyConcept =
+      typeof q.keyConcept === "string" && q.keyConcept.trim()
+        ? text(q.keyConcept)
+        : undefined;
+    const examTip =
+      typeof q.examTip === "string" && q.examTip.trim()
+        ? text(q.examTip)
         : undefined;
 
     if (opts.requireSolution && !solution) continue;
@@ -85,8 +96,10 @@ export function sanitizeQuestions(
       correct,
       tags,
       explanation:
-        typeof q.explanation === "string" ? q.explanation.trim() : "",
+        typeof q.explanation === "string" ? text(q.explanation) : "",
+      ...(keyConcept ? { keyConcept } : {}),
       ...(solution ? { solution } : {}),
+      ...(examTip ? { examTip } : {}),
     });
   }
 
@@ -164,6 +177,60 @@ export function sanitizeJudge(input: unknown): JudgeResult {
   return {
     understood: o.understood,
     reason: typeof o.reason === "string" ? o.reason.trim() : "",
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Learn & Explain
+// ---------------------------------------------------------------------------
+
+export function sanitizeLesson(input: unknown): Lesson {
+  const o =
+    input && typeof input === "object"
+      ? (input as Record<string, unknown>)
+      : {};
+
+  const title = text(o.title);
+  const intuition = text(o.intuition);
+
+  const keyPoints = asArray(o.keyPoints, "keyPoints")
+    .map((item) => {
+      if (!item || typeof item !== "object") return null;
+      const row = item as Record<string, unknown>;
+      const pointTitle = text(row.title);
+      const detail = text(row.detail);
+      return pointTitle && detail
+        ? { title: pointTitle, detail }
+        : null;
+    })
+    .filter((x): x is LessonPoint => Boolean(x))
+    .slice(0, 8);
+
+  const examples = asArray(o.examples, "examples")
+    .map((item) => {
+      if (!item || typeof item !== "object") return null;
+      const row = item as Record<string, unknown>;
+      const question = text(row.question);
+      const answer = text(row.answer);
+      const steps = strList(row.steps, 6);
+      return question && answer && steps.length > 0
+        ? { question, steps, answer }
+        : null;
+    })
+    .filter((x): x is LessonExample => Boolean(x))
+    .slice(0, 3);
+
+  if (!intuition || keyPoints.length < 3 || examples.length < 2) {
+    throw new Error(
+      `Incomplete lesson (${keyPoints.length} key points, ${examples.length} examples)`
+    );
+  }
+
+  return {
+    title: title || "Let's learn this idea",
+    intuition,
+    keyPoints,
+    examples,
   };
 }
 

@@ -71,8 +71,8 @@ export function StudyHub({ defaultConfig, loading, error, onStart }: Props) {
           Learn it. <span className="text-brand-600">Prove it.</span>
         </h1>
         <p className="mx-auto mt-3 max-w-xl text-pretty text-slate-600">
-          Pick your class and subject. Study chapter notes, practise a
-          diagnostic, then retest to prove real improvement — in English, Hindi,
+          Pick your class and subject. Learn the core idea first, diagnose your
+          exact gap, then retest to prove real improvement — in English, Hindi,
           Tamil or Telugu.
         </p>
       </section>
@@ -229,10 +229,10 @@ export function StudyHub({ defaultConfig, loading, error, onStart }: Props) {
         >
           {loading ? (
             <>
-              <Spinner /> Building your diagnostic…
+              <Spinner /> Preparing your lesson…
             </>
           ) : (
-            "Start the diagnostic →"
+            "Start learning →"
           )}
         </button>
       </section>

@@ -95,7 +95,7 @@ components/
   Math.tsx                 # KaTeX with graceful text fallback
   ChapterCard.tsx          # link row to the reader
   StudyHub.tsx · ChapterBrowser.tsx · PyqHub.tsx
-  DiagnosticScreen.tsx · TutorScreen.tsx · ProofScreen.tsx · ResultsScreen.tsx
+  DiagnosticScreen.tsx · ReviewScreen.tsx · LearnScreen.tsx · ProofScreen.tsx · ResultsScreen.tsx
   Shell.tsx · ui.tsx · BackButton.tsx
 lib/
   types.ts                 # + ExamNotes, FormulaSheet, DoubtSolution

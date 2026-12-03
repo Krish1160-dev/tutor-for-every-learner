@@ -28,8 +28,35 @@ export type Question = {
   /** maps the zero-based index of a WRONG option -> misconception label */
   tags: Record<string, string>;
   explanation: string;
-  /** optional step-by-step worked solution (used for PYQ sets) */
+  /** short label for the idea this question tests (used in the review) */
+  keyConcept?: string;
+  /** optional step-by-step worked solution */
   solution?: string;
+  /** how to approach this question type in an exam */
+  examTip?: string;
+};
+
+// ---------------------------------------------------------------------------
+// Learn & Explain (step 2 of the loop)
+// ---------------------------------------------------------------------------
+
+export type LessonPoint = {
+  title: string;
+  detail: string;
+};
+
+export type LessonExample = {
+  question: string;
+  steps: string[];
+  answer: string;
+};
+
+/** The "teach first" lesson shown before the diagnostic. */
+export type Lesson = {
+  title: string;
+  intuition: string;
+  keyPoints: LessonPoint[];
+  examples: LessonExample[];
 };
 
 export type TutorTurn = {
@@ -142,13 +169,14 @@ export type StudyConfig = {
   pyq?: PyqSelection;
 };
 
-/** Bundled quick-demo presets (hand-verified question banks). */
+/** Bundled quick-demo presets (hand-verified question banks + lessons). */
 export type Preset = {
   id: string;
   emoji: string;
   title: string;
   blurb: string;
   config: StudyConfig;
+  lesson: Lesson;
   diagnostic: Question[];
   proof: Question[];
 };

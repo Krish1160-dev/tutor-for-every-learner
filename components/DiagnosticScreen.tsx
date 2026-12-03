@@ -11,14 +11,11 @@ type Props = {
   questions: Question[];
   index: number;
   beforeScore: number | null;
-  weakest: string;
-  isStretch: boolean;
-  skipped: number;
   loading: boolean;
   error: string | null;
   onAnswer: (choice: number) => void;
   onSkip: () => void;
-  onContinue: () => void;
+  onReview: () => void;
   onRetry: () => void;
 };
 
@@ -27,14 +24,11 @@ export function DiagnosticScreen({
   questions,
   index,
   beforeScore,
-  weakest,
-  isStretch,
-  skipped,
   loading,
   error,
   onAnswer,
   onSkip,
-  onContinue,
+  onReview,
   onRetry,
 }: Props) {
   if (loading && questions.length === 0) {
@@ -53,48 +47,29 @@ export function DiagnosticScreen({
     return <ErrorBox message="No questions loaded." onRetry={onRetry} />;
   }
 
+  // Reached only when the learner navigates back from the review screen.
+  // The full breakdown lives in step 4; this is a clean doorway back to it.
   if (beforeScore !== null) {
-    const pct = Math.round((beforeScore / questions.length) * 100);
     return (
       <div className="animate-pop space-y-4">
         <div className="card p-6 text-center">
           <p className="text-sm font-semibold uppercase tracking-wide text-slate-400">
-            Your before score
+            Diagnostic complete
           </p>
           <p className="mt-2 text-6xl font-extrabold text-ink">
             {beforeScore}
             <span className="text-2xl text-slate-400">/{questions.length}</span>
           </p>
-          <div className="mx-auto mt-4 h-2.5 w-full max-w-xs overflow-hidden rounded-full bg-slate-100">
-            <div
-              className="h-full animate-bar rounded-full bg-brand-500"
-              style={{ width: `${pct}%` }}
-            />
-          </div>
-          <p className="mt-3 text-sm text-slate-500">
-            {configTitle(config)}
-          </p>
+          <p className="mt-2 text-sm text-slate-500">{configTitle(config)}</p>
           <p className="text-xs text-slate-400">{configSubtitle(config)}</p>
-        </div>
-
-        <div className="card p-5">
-          <p className="text-xs font-semibold uppercase tracking-wide text-amber-500">
-            {isStretch ? "Stretch concept" : "Your exact gap"}
-          </p>
-          <p className="mt-1.5 text-lg font-bold leading-snug text-ink">
-            {weakest}
-          </p>
-          <p className="mt-1.5 text-sm text-slate-500">
-            {isStretch
-              ? skipped > 0
-                ? "You skipped some questions — let's stretch you with a harder idea and see what sticks."
-                : "You aced the diagnostic — nice. Let's stretch you with a harder idea."
-              : "This is the misconception behind your wrong answers. Let's fix it."}
+          <p className="mx-auto mt-4 max-w-sm text-sm leading-relaxed text-slate-600">
+            Your answers are saved. Step 4 breaks down every question — what
+            happened, why, and how to solve that type.
           </p>
         </div>
 
-        <button onClick={onContinue} className="btn-primary w-full">
-          Teach me this →
+        <button onClick={onReview} className="btn-primary w-full">
+          See the question-by-question review →
         </button>
       </div>
     );
@@ -106,7 +81,7 @@ export function DiagnosticScreen({
   return (
     <div className="animate-fade-up space-y-4">
       <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-        <span>Diagnostic · {configTitle(config)}</span>
+        <span>Diagnose · {configTitle(config)}</span>
         <span>
           {index + 1} of {questions.length}
         </span>

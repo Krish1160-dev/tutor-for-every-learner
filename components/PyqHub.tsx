@@ -115,7 +115,7 @@ export function PyqHub({ language, busy, onStart }: Props) {
               disabled={busy}
               className="min-h-[40px] shrink-0 rounded-full bg-brand-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60 sm:min-h-0 sm:px-3.5 sm:py-1.5"
             >
-              {busy ? <Spinner className="h-3.5 w-3.5" /> : "Start"}
+              {busy ? <Spinner className="h-3.5 w-3.5" /> : "Learn →"}
             </button>
           </div>
         ))}

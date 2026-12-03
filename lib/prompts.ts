@@ -25,7 +25,7 @@ function contextLines(ctx: QuizContext): string {
   return lines.join("\n");
 }
 
-const QUESTION_SCHEMA = `{"questions":[{"id":1,"question":"...","options":["...","...","...","..."],"correct":0,"tags":{"1":"misconception label","2":"...","3":"..."},"explanation":"one-sentence explanation"}]}`;
+const QUESTION_SCHEMA = `{"questions":[{"id":1,"question":"...","options":["...","...","...","..."],"correct":0,"tags":{"1":"misconception label","2":"...","3":"..."},"explanation":"one-sentence explanation","keyConcept":"short label for the idea tested","solution":"Step 1: ...\\nStep 2: ...\\nStep 3: ...","examTip":"how to handle similar questions"}]}`;
 
 const QUESTION_RULES = `Requirements:
 - Exactly 4 options per question, with exactly one correct answer.
@@ -33,7 +33,10 @@ const QUESTION_RULES = `Requirements:
 - Tag each wrong option with a short misconception label (max 6 words).
 - No repeated questions; vary numbers, contexts, and wording.
 - Vary where the correct answer appears (A, B, C, D) — do not always put it first.
-- Questions and options must be written in English.`;
+- "keyConcept": a 2–6 word label for the idea the question tests (e.g. "common denominators").
+- "solution": a genuine step-by-step solution in 2 to 4 short steps, each starting with "Step n:" and separated by \\n. Show the actual working, not just the answer.
+- "examTip": one practical sentence on how to recognise and handle this question type in an exam.
+- Questions, options, explanations, solutions and tips must be written in English.`;
 
 export function diagnosticPrompt(args: QuizContext & {
   count: number;
@@ -60,6 +63,45 @@ Return JSON only, exactly in this shape:
 ${QUESTION_SCHEMA}
 
 "correct" is the zero-based index (0-3) of the correct option. "tags" maps the zero-based index of each WRONG option to its misconception label. Do not tag the correct option.`,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Teach first: the lesson shown before the diagnostic
+// ---------------------------------------------------------------------------
+
+export function lessonPrompt(args: QuizContext & {
+  pyq?: boolean;
+}): PromptPair {
+  const focus = args.pyq
+    ? `This learner is starting a JEE Main practice paper in ${args.subject}. Teach the highest-yield concepts and formulas that JEE Main tests in this subject, so the paper feels familiar. Do not claim to reproduce the actual paper.`
+    : `Teach the core ideas of this topic/chapter before any test. Stay strictly inside the NCERT scope for this standard and subject.`;
+
+  return {
+    system:
+      "You are an expert Indian curriculum teacher who explains a topic clearly before assessing it. You write structured, exam-relevant lessons in the learner's language. You always reply with valid JSON only.",
+    user: `Write a short "learn first" lesson for this learner:
+${contextLines(args)}
+
+${focus}
+
+Structure the lesson exactly like this:
+1. "title": a short, friendly lesson title (max 8 words).
+2. "intuition": 3 to 5 sentences explaining the core concept and why it works, with ONE simple real-life or visual analogy. No jargon without explanation.
+3. "keyPoints": 4 to 6 entries. Each has a short "title" (max 5 words) and a "detail" (1 to 2 sentences). Cover the key rules, formulas, and shortcuts a student must know. Include formulas where relevant.
+4. "examples": EXACTLY 2 worked examples. One straightforward, one exam-style. Each has:
+   - "question": the problem statement.
+   - "steps": 3 to 5 steps, each starting with "Step n:" and showing the actual reasoning and working.
+   - "answer": the final answer with units where relevant.
+
+Rules:
+- Write ALL prose in ${args.language}. Keep technical terms, symbols, formulas and chemical names in English where that is how Indian students learn them.
+- Write maths as plain readable text with real symbols (V = I × R, 2 × 5 = 10, √3, 10² m/s), never as LaTeX commands.
+- Be accurate to the syllabus. Never invent facts, values or formulas.
+- Teach the idea, not exam strategy. Keep it dense, warm and scannable. No motivational filler.
+
+Return JSON only, exactly in this shape:
+{"title":"...","intuition":"...","keyPoints":[{"title":"...","detail":"..."}],"examples":[{"question":"...","steps":["Step 1: ...","Step 2: ..."],"answer":"..."}]}`,
   };
 }
 
@@ -92,17 +134,12 @@ For each diagnostic question, write ONE new question that tests the SAME concept
 ${QUESTION_RULES}
 - Match the original difficulty.${
       pyq
-        ? "\n- Keep the JEE Main style: single correct option, exam-style numerical or conceptual questions, Class 11–12 scope.\n- Include a concise step-by-step \"solution\" (3 to 5 short steps) for every question."
+        ? "\n- Keep the JEE Main style: single correct option, exam-style numerical or conceptual questions, Class 11–12 scope."
         : ""
     }
-- Give a concise one-sentence explanation of the correct answer.
 
 Return JSON only, exactly in this shape:
-${
-      pyq
-        ? `{"questions":[{"id":1,"question":"...","options":["...","...","...","..."],"correct":0,"tags":{"1":"misconception label","2":"...","3":"..."},"explanation":"one-sentence explanation","solution":"Step 1: ...\\nStep 2: ..."}]}`
-        : QUESTION_SCHEMA
-    }
+${QUESTION_SCHEMA}
 
 "correct" is the zero-based index (0-3) of the correct option. "tags" maps the zero-based index of each WRONG option to its misconception label. Do not tag the correct option.`,
   };
@@ -355,11 +392,13 @@ Requirements:
 - Vary where the correct answer appears (A, B, C, D) — do not always put it first.
 - Every WRONG option must target a specific common error.
 - "explanation": one sentence stating the correct idea.
+- "keyConcept": a 2–6 word label for the idea tested.
 - "solution": a genuine step-by-step worked solution (3 to 6 short steps, with the formula used and the final answer). Use \\n between steps.
+- "examTip": one sentence on how to handle this question type in the exam.
 - All text in English.
 
 Return JSON only, exactly in this shape:
-{"questions":[{"id":1,"question":"...","options":["...","...","...","..."],"correct":0,"tags":{"1":"common error","2":"common error","3":"common error"},"explanation":"...","solution":"Step 1: ...\\nStep 2: ..."}]}
+{"questions":[{"id":1,"question":"...","options":["...","...","...","..."],"correct":0,"tags":{"1":"common error","2":"common error","3":"common error"},"explanation":"...","keyConcept":"...","solution":"Step 1: ...\\nStep 2: ...","examTip":"..."}]}
 
 "correct" is the zero-based index (0-3) of the correct option. Do not tag the correct option.`,
   };

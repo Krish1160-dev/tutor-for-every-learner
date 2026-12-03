@@ -40,6 +40,54 @@ export function ResultsScreen({
   const hasSolutions =
     proof.some((q) => q.solution) || diagnostic.some((q) => q.solution);
 
+  const checklist = diagnostic.map((q, i) => {
+    const concept =
+      q.keyConcept ||
+      Object.values(q.tags)[0] ||
+      `The idea behind question ${i + 1}`;
+    const diag = diagAnswers[i];
+    const retest = proof[i] ? proofAnswers[i] : undefined;
+
+    if (typeof diag !== "number" || diag < 0) {
+      return {
+        concept,
+        icon: "⏭️",
+        label: "Not tested",
+        className: "bg-slate-100 text-slate-600 ring-slate-200",
+      };
+    }
+    if (diag === q.correct) {
+      if (proof[i] && retest !== proof[i].correct) {
+        return {
+          concept,
+          icon: "⚠️",
+          label: "Recheck",
+          className: "bg-amber-50 text-amber-800 ring-amber-200",
+        };
+      }
+      return {
+        concept,
+        icon: "✅",
+        label: "Already secure",
+        className: "bg-mint-500/15 text-mint-700 ring-mint-500/30",
+      };
+    }
+    if (proof[i] && retest === proof[i].correct) {
+      return {
+        concept,
+        icon: "✅",
+        label: "Mastered",
+        className: "bg-mint-500/15 text-mint-700 ring-mint-500/30",
+      };
+    }
+    return {
+      concept,
+      icon: "⏳",
+      label: "Still working",
+      className: "bg-amber-50 text-amber-800 ring-amber-200",
+    };
+  });
+
   return (
     <div className="animate-fade-up space-y-4">
       <div className="card overflow-hidden">
@@ -79,11 +127,37 @@ export function ResultsScreen({
               ? `+${delta} correct — real improvement.`
               : same
               ? "No change this time — that's honest data."
-              : `${delta} correct — the retest was harder.`}
+              : `${Math.abs(delta)} fewer correct this time — honest data. Review the breakdown and run it again.`}
           </p>
         </div>
 
         <div className="space-y-4 p-5 sm:p-6">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+              Concepts mastered · Q1–Q5
+            </p>
+            <ul className="mt-2 space-y-1.5">
+              {checklist.map((row, i) => (
+                <li
+                  key={i}
+                  className="flex items-start gap-2 rounded-xl bg-slate-50 px-2.5 py-2 text-sm ring-1 ring-black/5"
+                >
+                  <span className="mt-0.5 shrink-0 text-xs font-bold text-slate-400">
+                    Q{i + 1}
+                  </span>
+                  <span className="min-w-0 flex-1 text-slate-700">
+                    {row.concept}
+                  </span>
+                  <span
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 ${row.className}`}
+                  >
+                    {row.icon} {row.label}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
               Gaps you fixed

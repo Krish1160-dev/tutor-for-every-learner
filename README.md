@@ -1,8 +1,8 @@
 # 🎓 A Tutor for Every Learner
 
-> **Find your exact gap. Learn it. Prove it.**
+> **Learn it first. Then find the exact gap. Then prove it.**
 
-An AI tutor for **Class 6–12 NCERT and JEE Main** that finds a learner's specific misconception, teaches it, and **proves improvement** with a before-and-after score.
+An AI tutor for **Class 6–12 NCERT and JEE Main** that teaches the core idea, diagnoses the learner's specific misconception, explains every question, and **proves improvement** with a before-and-after score.
 
 Built for the **C3 hackathon** — problem statement: *"A tutor for every learner."*
 
@@ -21,7 +21,7 @@ Most learners never get a personal tutor. They get worksheets, videos, and strea
 - **Searchable chapter list.** Every chapter opens a **dedicated full-page reader** at `/chapter/[standard]/[subject]/[chapter]` with three tabs:
   1. **Exam Notes** — NCERT definitions in exam-ready wording, key mechanisms explained simply, high-yield board points, common mark-losing mistakes, and 2–3 solved NCERT-style examples.
   2. **Formula Sheet** — every examinable relation in that chapter as a card: the formula typeset in KaTeX, what each symbol means with SI units, when to use it, and one quick solved application. Theory chapters get laws, rules and reaction templates instead.
-  3. **Practice & Diagnose** — launches the 5-question diagnostic → tutor → proof loop for that exact chapter.
+  3. **Practice & Diagnose** — launches the learn → diagnose → review → proof loop for that exact chapter.
 - Chapter lists are seeded for the most-used combinations and generated + cached for everything else.
 
 ### Camera doubt solver
@@ -34,18 +34,19 @@ Most learners never get a personal tutor. They get worksheets, videos, and strea
 ### JEE Main PYQ hub
 
 - Summary stats, three subject cards (Physics · Chemistry · Maths) and year pills (All · 2026 · 2025 · 2024 · 2023 · 2022).
-- Paper cards for every session and shift. **Start** launches 5 exam-style questions into the same diagnostic → tutor → proof loop.
+- Paper cards for every session and shift. **Learn →** launches the same guided loop: core idea, 5 exam-style questions, per-question review, then a proof retest.
 - Every question includes a **step-by-step solution** in the results review.
 - Honest labelling: these are **exam-style questions modelled on the JEE Main pattern**, not verbatim past papers.
 
-### The learning loop (unchanged)
+### The learning loop: teach first, diagnose later
 
 | Step | What happens |
 | --- | --- |
 | **1. Start** | Pick a class/subject/chapter, a JEE paper, any topic, or one of three instant presets. |
-| **2. Diagnostic** | Five multiple-choice questions. Every wrong option is tagged with a specific **misconception**. The score becomes the learner's **Before** score. |
-| **3. Tutor** | The app finds the learner's **weakest misconception** and explains it in their language. It asks a check question, judges the free-text reply, and re-explains the same idea a different way up to 3 times. |
-| **4. Proof** | Five **new** questions on the same concepts. The screen shows **Before vs After**, the gaps fixed, and the ones still open — plus a full question review with solutions. |
+| **2. Learn & Explain** | The core concept and intuition, the key rules/formulas/shortcuts, and exactly two step-by-step worked examples — in the learner's language. A small **Skip to diagnostic** escape hatch stays available. |
+| **3. Diagnose** | Five multiple-choice questions, each with **Skip**. Every wrong option is tagged with a specific **misconception**. The score becomes the learner's **Before** score. |
+| **4. Question Review & Tutor** | One card per question: what the learner chose, the correct answer, exactly why it went wrong (or the concept needed if skipped), a step-by-step solution, and an exam tip for similar questions. An optional tutor check grades a free-text reply and can re-explain up to 3 times. |
+| **5. Proof** | Five **new** questions on the same concepts. The screen shows **Before vs After**, a Q1–Q5 concept-mastery checklist, and the gaps fixed or still open. |
 
 ## Why this proves learning
 
@@ -55,6 +56,7 @@ The retest uses **different questions on the same concepts**. A higher score can
 
 - 📚 **Class 6–12 NCERT** chapter browser that opens a full-page reader with exam notes and a KaTeX formula sheet.
 - 📷 **Camera doubt solver** — photograph any question, get a verified four-part solution.
+- 🧭 **Teach-first loop** — a real lesson with two worked examples comes before any test, so the diagnostic measures understanding, not memory.
 - 🎯 **JEE Main PYQ hub** across 5 years, 2 sessions and 2 shifts.
 - 🌍 **Any topic** — free-form learning stays available for everything else.
 - 🗣️ **Multilingual** — explanations, feedback, notes and formulas in English, Hindi, Tamil or Telugu.
@@ -186,7 +188,8 @@ components/
   Math.tsx                 # KaTeX renderer with safe fallback
   PyqHub.tsx               # JEE PYQ dashboard
   DiagnosticScreen.tsx
-  TutorScreen.tsx
+  ReviewScreen.tsx        # per-question breakdown + tutor check
+  LearnScreen.tsx         # core concept, rules and worked examples
   ProofScreen.tsx
   ResultsScreen.tsx        # before/after + solutions review
   ui.tsx

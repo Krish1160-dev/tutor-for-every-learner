@@ -4,8 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Shell } from "@/components/Shell";
 import { StudyHub } from "@/components/StudyHub";
+import { LearnScreen } from "@/components/LearnScreen";
 import { DiagnosticScreen } from "@/components/DiagnosticScreen";
-import { TutorScreen } from "@/components/TutorScreen";
+import { ReviewScreen } from "@/components/ReviewScreen";
 import { ProofScreen } from "@/components/ProofScreen";
 import { ResultsScreen } from "@/components/ResultsScreen";
 import { cloneQuestions, findPresetById } from "@/lib/presets";
@@ -19,13 +20,20 @@ import {
   isSubject,
   normalizeConfig,
   type JudgeResult,
+  type Lesson,
   type Preset,
   type Question,
   type StudyConfig,
   type TutorTurn,
 } from "@/lib/types";
 
-type Stage = "start" | "diagnostic" | "tutor" | "proof" | "results";
+type Stage =
+  | "start"
+  | "learn"
+  | "diagnostic"
+  | "review"
+  | "proof"
+  | "results";
 
 const SESSION_KEY = "tutor-session-v3";
 
@@ -41,6 +49,7 @@ export default function Page() {
   const [hydrated, setHydrated] = useState(false);
   const [stage, setStage] = useState<Stage>("start");
   const [config, setConfig] = useState<StudyConfig>(DEFAULT_CONFIG);
+  const [lesson, setLesson] = useState<Lesson | null>(null);
   const [diagnostic, setDiagnostic] = useState<Question[]>([]);
   const [diagIndex, setDiagIndex] = useState(0);
   const [diagAnswers, setDiagAnswers] = useState<number[]>([]);
@@ -58,9 +67,22 @@ export default function Page() {
   const [proofAnswers, setProofAnswers] = useState<number[]>([]);
   const [afterScore, setAfterScore] = useState<number | null>(null);
   const [usedPresetId, setUsedPresetId] = useState<string | null>(null);
+  const [entry, setEntry] = useState<"hub" | "chapter">("hub");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [tutorLoading, setTutorLoading] = useState(false);
+  const [tutorError, setTutorError] = useState<string | null>(null);
   const savedRef = useRef<string | null>(null);
+  const stageRef = useRef<Stage>("start");
+
+  const moveTo = useCallback((next: Stage) => {
+    stageRef.current = next;
+    setStage(next);
+  }, []);
+
+  useEffect(() => {
+    stageRef.current = stage;
+  }, [stage]);
 
   // ---- restore a previous session -------------------------------------
   useEffect(() => {
@@ -75,6 +97,7 @@ export default function Page() {
           const nextConfig = normalizeConfig(s.config);
           restored = nextConfig;
           setConfig(nextConfig);
+          setLesson(s.lesson ?? null);
           setDiagnostic(Array.isArray(s.diagnostic) ? s.diagnostic : []);
           setDiagIndex(Number(s.diagIndex) || 0);
           setDiagAnswers(Array.isArray(s.diagAnswers) ? s.diagAnswers : []);
@@ -102,27 +125,50 @@ export default function Page() {
           setUsedPresetId(
             typeof s.usedPresetId === "string" ? s.usedPresetId : null
           );
+          setEntry(s.entry === "chapter" ? "chapter" : "hub");
 
-          let safeStage: Stage = s.stage ?? "start";
+          const hasDiag =
+            Array.isArray(s.diagnostic) && s.diagnostic.length > 0;
+          const hasProof = Array.isArray(s.proof) && s.proof.length > 0;
+
+          let safeStage: Stage =
+            s.stage === "tutor" ? "review" : s.stage ?? "start";
+
           if (
-            safeStage === "diagnostic" &&
-            (!Array.isArray(s.diagnostic) || s.diagnostic.length === 0)
+            !["start", "learn", "diagnostic", "review", "proof", "results"].includes(
+              safeStage
+            )
           ) {
             safeStage = "start";
           }
-          if (safeStage === "tutor" && !s.tutor) {
-            safeStage = s.beforeScore !== null ? "diagnostic" : "start";
+          if (
+            safeStage === "learn" &&
+            !s.lesson &&
+            !hasDiag &&
+            !nextConfig.topic.trim() &&
+            !nextConfig.chapter
+          ) {
+            safeStage = "start";
+          }
+          if (safeStage === "diagnostic" && !hasDiag) safeStage = "learn";
+          if (
+            safeStage === "review" &&
+            (typeof s.beforeScore !== "number" || !hasDiag)
+          ) {
+            safeStage = hasDiag ? "diagnostic" : "learn";
+          }
+          if (safeStage === "proof" && !hasProof) {
+            safeStage =
+              typeof s.beforeScore === "number" ? "review" : "diagnostic";
           }
           if (
-            safeStage === "proof" &&
-            (!Array.isArray(s.proof) || s.proof.length === 0)
+            safeStage === "results" &&
+            typeof s.afterScore !== "number"
           ) {
-            safeStage = s.tutor ? "tutor" : "diagnostic";
+            safeStage = hasProof ? "proof" : "review";
           }
-          if (safeStage === "results" && typeof s.afterScore !== "number") {
-            safeStage = "proof";
-          }
-          setStage(safeStage);
+
+          moveTo(safeStage);
           restoredStage = safeStage;
         }
       }
@@ -140,11 +186,7 @@ export default function Page() {
       const lang = params.get("lang");
       const fromChapter = Boolean(std || subj || lang);
 
-      if (
-        fromChapter ||
-        !restoredStage ||
-        restoredStage === "start"
-      ) {
+      if (fromChapter || !restoredStage || restoredStage === "start") {
         if (isStandard(std) || isSubject(subj) || isLanguage(lang)) {
           const base = restored ?? DEFAULT_CONFIG;
           setConfig(
@@ -156,7 +198,7 @@ export default function Page() {
             })
           );
         }
-        if (fromChapter) setStage("start");
+        if (fromChapter) moveTo("start");
         // Keep the hub URL clean; the practice deep link still needs its query.
         if (fromChapter && params.get("practice") !== "1") {
           window.history.replaceState({}, "", "/");
@@ -167,7 +209,7 @@ export default function Page() {
     }
 
     setHydrated(true);
-  }, []);
+  }, [moveTo]);
 
   // ---- persist the session --------------------------------------------
   useEffect(() => {
@@ -178,6 +220,7 @@ export default function Page() {
         JSON.stringify({
           stage,
           config,
+          lesson,
           diagnostic,
           diagIndex,
           diagAnswers,
@@ -195,6 +238,7 @@ export default function Page() {
           proofAnswers,
           afterScore,
           usedPresetId,
+          entry,
         })
       );
     } catch {
@@ -204,6 +248,7 @@ export default function Page() {
     hydrated,
     stage,
     config,
+    lesson,
     diagnostic,
     diagIndex,
     diagAnswers,
@@ -221,6 +266,7 @@ export default function Page() {
     proofAnswers,
     afterScore,
     usedPresetId,
+    entry,
   ]);
 
   const reset = useCallback(() => {
@@ -229,7 +275,8 @@ export default function Page() {
     } catch {
       // ignore
     }
-    setStage("start");
+    moveTo("start");
+    setLesson(null);
     setDiagnostic([]);
     setDiagIndex(0);
     setDiagAnswers([]);
@@ -247,9 +294,12 @@ export default function Page() {
     setProofAnswers([]);
     setAfterScore(null);
     setUsedPresetId(null);
+    setEntry("hub");
     setLoading(false);
     setError(null);
-  }, []);
+    setTutorLoading(false);
+    setTutorError(null);
+  }, [moveTo]);
 
   // ---- "Go to previous page" ------------------------------------------
   // Only the stage changes: class, subject, language, topic, the before score
@@ -257,11 +307,11 @@ export default function Page() {
   const backToStart = useCallback(() => {
     setError(null);
     setLoading(false);
-    setStage("start");
-  }, []);
+    moveTo("start");
+  }, [moveTo]);
 
-  const backFromDiagnostic = useCallback(() => {
-    if (config.chapter) {
+  const backFromLearn = useCallback(() => {
+    if (entry === "chapter" && config.chapter) {
       // A chapter practice run returns to the chapter it came from.
       router.push(
         chapterHref({
@@ -275,27 +325,87 @@ export default function Page() {
       return;
     }
     backToStart();
-  }, [config, router, backToStart]);
+  }, [entry, config, router, backToStart]);
 
-  const backFromTutor = useCallback(() => {
+  const backFromDiagnostic = useCallback(() => {
     setError(null);
     setLoading(false);
-    setStage("diagnostic");
-  }, []);
+    moveTo("learn");
+  }, [moveTo]);
+
+  const backFromReview = useCallback(() => {
+    setError(null);
+    setTutorError(null);
+    moveTo("diagnostic");
+  }, [moveTo]);
 
   const backFromProof = useCallback(() => {
     setError(null);
     setLoading(false);
-    // If the tutor never produced an explanation, the diagnostic is the
-    // closest honest previous step.
-    setStage(tutor ? "tutor" : "diagnostic");
-  }, [tutor]);
+    moveTo("review");
+  }, [moveTo]);
 
-  // ---- start a new diagnostic -----------------------------------------
+  const backFromResults = useCallback(() => {
+    setError(null);
+    moveTo("review");
+  }, [moveTo]);
+
+  // ---- step 2: load the lesson ----------------------------------------
+  const loadLesson = useCallback(async (target: StudyConfig) => {
+    setError(null);
+    setLoading(true);
+    try {
+      const data = await postJSON<{ lesson: Lesson }>(
+        "/api/lesson",
+        apiConfig(target)
+      );
+      if (stageRef.current !== "learn") return;
+      setLesson(data.lesson);
+    } catch (e) {
+      if (stageRef.current !== "learn") return;
+      setError(
+        e instanceof Error
+          ? e.message
+          : "The lesson could not be prepared right now."
+      );
+    } finally {
+      if (stageRef.current === "learn") setLoading(false);
+    }
+  }, []);
+
+  // A restored "learn" stage may not have its lesson yet (for example, the
+  // page was closed while it was loading). Fetch it once, without a loop.
+  useEffect(() => {
+    if (!hydrated || stage !== "learn" || lesson || loading || error) return;
+    const preset = findPresetById(usedPresetId);
+    if (preset?.lesson) {
+      setLesson(preset.lesson);
+      return;
+    }
+    if (!config.topic.trim() && !config.chapter) return;
+    void loadLesson(config);
+  }, [
+    hydrated,
+    stage,
+    lesson,
+    loading,
+    error,
+    usedPresetId,
+    config,
+    loadLesson,
+  ]);
+
+  // ---- start a new run (lands on Learn & Explain) ----------------------
   const start = useCallback(
-    async (nextConfig: StudyConfig, preset?: Preset) => {
+    async (
+      nextConfig: StudyConfig,
+      preset?: Preset,
+      origin: "hub" | "chapter" = "hub"
+    ) => {
       setError(null);
       setConfig(nextConfig);
+      setEntry(origin);
+      setLesson(null);
       setDiagnostic([]);
       setDiagIndex(0);
       setDiagAnswers([]);
@@ -312,40 +422,59 @@ export default function Page() {
       setProofIndex(0);
       setProofAnswers([]);
       setAfterScore(null);
+      setTutorLoading(false);
+      setTutorError(null);
       setUsedPresetId(preset?.id ?? null);
 
+      moveTo("learn");
+
       if (preset) {
+        setLesson(preset.lesson);
         setDiagnostic(cloneQuestions(preset.diagnostic));
-        setStage("diagnostic");
         return;
       }
 
-      setLoading(true);
-      try {
-        if (nextConfig.pyq) {
-          const data = await postJSON<{ questions: Question[] }>("/api/pyq", {
-            year: nextConfig.pyq.year,
-            session: nextConfig.pyq.session,
-            shift: nextConfig.pyq.shift,
-            subject: nextConfig.pyq.subject,
-          });
-          setDiagnostic(data.questions);
-        } else {
-          const data = await postJSON<{ questions: Question[] }>(
-            "/api/diagnostic",
-            apiConfig(nextConfig)
-          );
-          setDiagnostic(data.questions);
-        }
-        setStage("diagnostic");
-      } catch (e) {
-        setError(e instanceof Error ? e.message : "Something went wrong.");
-      } finally {
-        setLoading(false);
-      }
+      await loadLesson(nextConfig);
     },
-    []
+    [loadLesson, moveTo]
   );
+
+  // ---- step 3: diagnostic ---------------------------------------------
+  const startDiagnostic = useCallback(async () => {
+    setError(null);
+
+    if (diagnostic.length > 0) {
+      moveTo(beforeScore !== null ? "review" : "diagnostic");
+      return;
+    }
+
+    moveTo("diagnostic");
+    setLoading(true);
+
+    try {
+      const data = config.pyq
+        ? await postJSON<{ questions: Question[] }>("/api/pyq", {
+            year: config.pyq.year,
+            session: config.pyq.session,
+            shift: config.pyq.shift,
+            subject: config.pyq.subject,
+          })
+        : await postJSON<{ questions: Question[] }>(
+            "/api/diagnostic",
+            apiConfig(config)
+          );
+
+      if (stageRef.current !== "diagnostic") return;
+      setDiagnostic(data.questions);
+    } catch (e) {
+      if (stageRef.current !== "diagnostic") return;
+      setError(
+        e instanceof Error ? e.message : "Something went wrong."
+      );
+    } finally {
+      if (stageRef.current === "diagnostic") setLoading(false);
+    }
+  }, [diagnostic.length, beforeScore, config, moveTo]);
 
   // ---- deep link from a chapter page: /?practice=1&... -----------------
   useEffect(() => {
@@ -364,14 +493,18 @@ export default function Page() {
     // Clear the query so a refresh does not silently restart the loop.
     window.history.replaceState({}, "", "/");
 
-    void start({
-      standard,
-      subject,
-      language: isLanguage(lang) ? lang : "English",
-      topic: chapter,
-      chapter,
-      chapterNumber: Number.isFinite(num) && num > 0 ? num : undefined,
-    });
+    void start(
+      {
+        standard,
+        subject,
+        language: isLanguage(lang) ? lang : "English",
+        topic: chapter,
+        chapter,
+        chapterNumber: Number.isFinite(num) && num > 0 ? num : undefined,
+      },
+      undefined,
+      "chapter"
+    );
   }, [hydrated, start]);
 
   // ---- persist a finished result for signed-in students ----------------
@@ -433,11 +566,21 @@ export default function Page() {
         );
         setWeakest(picked.weakest);
         setIsStretch(picked.isStretch);
+
+        // A fresh review starts a fresh tutor check.
+        setTutor(null);
+        setTutorAttempt(1);
+        setTutorExplanations([]);
+        setJudge(null);
+        setReply("");
+        setTutorError(null);
+
+        moveTo("review");
       } else {
         setDiagIndex((i) => i + 1);
       }
     },
-    [beforeScore, diagAnswers, diagnostic]
+    [beforeScore, diagAnswers, diagnostic, moveTo]
   );
 
   // Skipping records -1: unanswered, zero points, no false misconception tag.
@@ -446,40 +589,57 @@ export default function Page() {
     [answerDiagnostic]
   );
 
-  // ---- tutor ----------------------------------------------------------
-  const startTutor = useCallback(async () => {
-    setStage("tutor");
-    setTutor(null);
-    setError(null);
-    setLoading(true);
-    setJudge(null);
-    setReply("");
-    setTutorAttempt(1);
-    setTutorExplanations([]);
-    try {
-      const turn = await postJSON<TutorTurn>("/api/tutor", {
-        ...apiConfig(config),
-        mistake: weakest,
-        attempt: 1,
-        previous: [],
-      });
-      setTutor(turn);
-    } catch (e) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : "The tutor could not explain this right now."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [config, weakest]);
+  // ---- step 4: tutor check (optional, auto-starts with the review) -----
+  const loadTutor = useCallback(
+    async (mistake: string) => {
+      setTutorError(null);
+      setTutorLoading(true);
+      try {
+        const turn = await postJSON<TutorTurn>("/api/tutor", {
+          ...apiConfig(config),
+          mistake,
+          attempt: 1,
+          previous: [],
+        });
+        if (stageRef.current !== "review") return;
+        setTutor(turn);
+        setTutorAttempt(1);
+        setTutorExplanations([]);
+        setJudge(null);
+        setReply("");
+      } catch (e) {
+        if (stageRef.current !== "review") return;
+        setTutorError(
+          e instanceof Error
+            ? e.message
+            : "The tutor could not explain this right now."
+        );
+      } finally {
+        setTutorLoading(false);
+      }
+    },
+    [config]
+  );
+
+  useEffect(() => {
+    if (stage !== "review" || beforeScore === null) return;
+    if (tutor || tutorLoading || tutorError) return;
+    void loadTutor(weakest);
+  }, [
+    stage,
+    beforeScore,
+    tutor,
+    tutorLoading,
+    tutorError,
+    weakest,
+    loadTutor,
+  ]);
 
   const submitReply = useCallback(
     async (text: string) => {
       if (!tutor) return;
-      setError(null);
-      setLoading(true);
+      setTutorError(null);
+      setTutorLoading(true);
       setReply(text);
       setJudge(null);
       try {
@@ -489,13 +649,15 @@ export default function Page() {
           reply: text,
           language: config.language,
         });
+        if (stageRef.current !== "review") return;
         setJudge(result);
       } catch (e) {
-        setError(
+        if (stageRef.current !== "review") return;
+        setTutorError(
           e instanceof Error ? e.message : "Could not check your answer."
         );
       } finally {
-        setLoading(false);
+        setTutorLoading(false);
       }
     },
     [tutor, config.language]
@@ -505,8 +667,8 @@ export default function Page() {
     if (!tutor) return;
     const attempt = Math.min(tutorAttempt + 1, 3);
     const previous = [...tutorExplanations, tutor.explanation];
-    setError(null);
-    setLoading(true);
+    setTutorError(null);
+    setTutorLoading(true);
     setJudge(null);
     setReply("");
     setTutor(null);
@@ -519,24 +681,43 @@ export default function Page() {
         attempt,
         previous,
       });
+      if (stageRef.current !== "review") return;
       setTutor(turn);
     } catch (e) {
-      setError(
+      if (stageRef.current !== "review") return;
+      setTutorError(
         e instanceof Error ? e.message : "Could not re-explain right now."
       );
     } finally {
-      setLoading(false);
+      setTutorLoading(false);
     }
   }, [tutor, tutorAttempt, tutorExplanations, config, weakest]);
 
-  // ---- proof ----------------------------------------------------------
+  const retryTutor = useCallback(() => {
+    setTutorError(null);
+    void loadTutor(weakest);
+  }, [loadTutor, weakest]);
+
+  // ---- step 5: proof ---------------------------------------------------
   const startProof = useCallback(async () => {
     setError(null);
-    setStage("proof");
-    setProof([]);
-    setProofIndex(0);
-    setProofAnswers([]);
-    setAfterScore(null);
+
+    if (afterScore !== null) {
+      // Coming back after results: rerun the same retest from Q1.
+      setProofAnswers([]);
+      setProofIndex(0);
+      setAfterScore(null);
+      moveTo("proof");
+      return;
+    }
+
+    if (proof.length > 0) {
+      // Resume an in-progress retest instead of replacing its questions.
+      moveTo("proof");
+      return;
+    }
+
+    moveTo("proof");
 
     const preset = findPresetById(usedPresetId);
     if (preset) {
@@ -553,17 +734,19 @@ export default function Page() {
           explanation: q.explanation,
         })),
       });
+      if (stageRef.current !== "proof") return;
       setProof(data.questions);
     } catch (e) {
+      if (stageRef.current !== "proof") return;
       setError(
         e instanceof Error
           ? e.message
           : "Could not build the retest right now."
       );
     } finally {
-      setLoading(false);
+      if (stageRef.current === "proof") setLoading(false);
     }
-  }, [usedPresetId, config, diagnostic]);
+  }, [afterScore, proof.length, usedPresetId, config, diagnostic, moveTo]);
 
   const answerProof = useCallback(
     (choice: number) => {
@@ -577,12 +760,12 @@ export default function Page() {
           0
         );
         setAfterScore(score);
-        setStage("results");
+        moveTo("results");
       } else {
         setProofIndex((i) => i + 1);
       }
     },
-    [afterScore, proofAnswers, proof]
+    [afterScore, proofAnswers, proof, moveTo]
   );
 
   const skipProof = useCallback(() => answerProof(-1), [answerProof]);
@@ -603,15 +786,21 @@ export default function Page() {
     else stillWorking.push(tag);
   });
 
-  const diagSkipped = diagAnswers.filter((a) => a < 0).length;
-
   const step =
-    stage === "start" ? 1 : stage === "diagnostic" ? 2 : stage === "tutor" ? 3 : 4;
+    stage === "start"
+      ? 1
+      : stage === "learn"
+      ? 2
+      : stage === "diagnostic"
+      ? 3
+      : stage === "review"
+      ? 4
+      : 5;
 
   const replay = useCallback(() => {
     const preset = findPresetById(usedPresetId);
-    start(config, preset);
-  }, [usedPresetId, config, start]);
+    start(config, preset, entry);
+  }, [usedPresetId, config, entry, start]);
 
   if (!hydrated) {
     return (
@@ -628,13 +817,15 @@ export default function Page() {
       onBack={
         stage === "start"
           ? undefined
+          : stage === "learn"
+          ? backFromLearn
           : stage === "diagnostic"
           ? backFromDiagnostic
-          : stage === "tutor"
-          ? backFromTutor
+          : stage === "review"
+          ? backFromReview
           : stage === "proof"
           ? backFromProof
-          : backToStart
+          : backFromResults
       }
     >
       {stage === "start" && (
@@ -646,39 +837,50 @@ export default function Page() {
         />
       )}
 
+      {stage === "learn" && (
+        <LearnScreen
+          config={config}
+          lesson={lesson}
+          loading={loading}
+          error={error}
+          onRetry={() => void loadLesson(config)}
+          onStartDiagnostic={startDiagnostic}
+          onSkip={startDiagnostic}
+        />
+      )}
+
       {stage === "diagnostic" && (
         <DiagnosticScreen
           config={config}
           questions={diagnostic}
           index={diagIndex}
           beforeScore={beforeScore}
-          weakest={weakest}
-          isStretch={isStretch}
-          skipped={diagSkipped}
           loading={loading}
           error={error}
           onAnswer={answerDiagnostic}
           onSkip={skipDiagnostic}
-          onContinue={startTutor}
-          onRetry={replay}
+          onReview={() => moveTo("review")}
+          onRetry={startDiagnostic}
         />
       )}
 
-      {stage === "tutor" && (
-        <TutorScreen
+      {stage === "review" && beforeScore !== null && (
+        <ReviewScreen
           config={config}
+          questions={diagnostic}
+          answers={diagAnswers}
+          beforeScore={beforeScore}
           weakest={weakest}
           isStretch={isStretch}
           tutor={tutor}
           attempt={tutorAttempt}
           judge={judge}
-          loading={loading}
-          error={error}
+          tutorLoading={tutorLoading}
+          tutorError={tutorError}
           onSubmitReply={submitReply}
           onRetryExplanation={retryExplanation}
-          onContinue={startProof}
-          onSkip={startProof}
-          onRetryTutor={startTutor}
+          onRetryTutor={retryTutor}
+          onSkipToProof={startProof}
         />
       )}
 

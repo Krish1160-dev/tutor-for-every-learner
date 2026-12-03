@@ -608,23 +608,37 @@ function PracticeTab({
           Prove you actually learned it
         </h2>
         <p className="mt-1 text-sm leading-relaxed text-slate-600">
-          A short diagnostic on{" "}
+          A lesson on{" "}
           <strong>
             {chapter}
             {typeof chapterNumber === "number"
               ? ` (Ch ${String(chapterNumber).padStart(2, "0")})`
               : ""}
           </strong>{" "}
-          finds your exact gap. The tutor teaches only that gap, then a fresh
-          retest measures the improvement.
+          teaches the idea first. Then a short diagnostic finds your exact gap,
+          every question is broken down, and a fresh retest measures the
+          improvement.
         </p>
       </div>
 
       <ol className="space-y-2">
         {[
-          ["Diagnostic", "5 questions that expose your specific misconception."],
-          ["Tutor", "One focused explanation in your language, then a check."],
-          ["Proof", "A new retest on the same ideas — before/after, no streaks."],
+          [
+            "Learn & Explain",
+            "Core idea, key rules and two worked examples in your language.",
+          ],
+          [
+            "Diagnose",
+            "5 questions, with skip, that expose your specific misconception.",
+          ],
+          [
+            "Review & Tutor",
+            "Every question explained: what happened, why, and how to solve it.",
+          ],
+          [
+            "Proof",
+            "A new retest on the same ideas — before/after, no streaks.",
+          ],
         ].map(([title, body], i) => (
           <li key={title} className="flex gap-3">
             <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-brand-100 text-[11px] font-bold text-brand-700">
@@ -639,7 +653,7 @@ function PracticeTab({
       </ol>
 
       <Link href={href} className="btn-primary w-full py-3 text-sm">
-        Start the diagnostic →
+        Start learning →
       </Link>
 
       <p className="text-center text-[11px] text-slate-400">

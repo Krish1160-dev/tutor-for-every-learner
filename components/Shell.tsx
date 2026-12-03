@@ -4,7 +4,13 @@ import type { ReactNode } from "react";
 import { AuthButton } from "./AuthButton";
 import { BackButton } from "./BackButton";
 
-const STEPS = ["Start", "Diagnostic", "Tutor", "Proof"];
+const STEPS = [
+  { short: "Start", long: "Start" },
+  { short: "Learn", long: "Learn & Explain" },
+  { short: "Diagnose", long: "Diagnose" },
+  { short: "Review", long: "Question Review & Tutor" },
+  { short: "Proof", long: "Proof" },
+];
 
 export function Shell({
   step,
@@ -34,7 +40,9 @@ export function Shell({
             <p className="text-sm font-bold leading-tight text-ink">
               A Tutor for Every Learner
             </p>
-            <p className="text-xs text-slate-500">Find the gap · Teach it · Prove it</p>
+            <p className="text-xs text-slate-500">
+              Learn it · Diagnose it · Prove it
+            </p>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -51,13 +59,18 @@ export function Shell({
       </header>
 
       <nav className="mt-5 flex items-center gap-1.5" aria-label="Progress">
-        {STEPS.map((label, i) => {
+        {STEPS.map((meta, i) => {
           const n = i + 1;
           const active = n === step;
           const done = n < step;
           return (
-            <div key={label} className="flex flex-1 items-center gap-1.5">
+            <div key={meta.short} className="flex flex-1 items-center gap-1.5">
               <div
+                aria-current={active ? "step" : undefined}
+                aria-label={`Step ${n}: ${meta.long}${
+                  done ? " (done)" : active ? " (current)" : ""
+                }`}
+                title={meta.long}
                 className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
                   active
                     ? "bg-brand-600 text-white"
@@ -77,7 +90,7 @@ export function Shell({
                 >
                   {done ? "✓" : n}
                 </span>
-                <span className="hidden sm:inline">{label}</span>
+                <span className="hidden md:inline">{meta.long}</span>
               </div>
               {i < STEPS.length - 1 && (
                 <div
