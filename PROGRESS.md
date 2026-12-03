@@ -116,11 +116,11 @@ README.md · DEMO.md · PROGRESS.md
 
 ## 4. Next steps
 
-1. **Commit + push v4.1** (phone pass). Done if this file is on `main`.
-2. **Create the Supabase project**, run `supabase/schema.sql`, paste the three keys, enable Google/Email auth, add `/auth/callback` to Redirect URLs. Verify: first chapter load writes a `chapter_cache` row, second load returns `source: "cache"`.
-3. **Deploy to Vercel** (`vercel link`, add env vars, `vercel --prod`), then add the live URL to Supabase Redirect URLs.
+1. **5-step teach-first loop** — implemented, phone-tested at 305–360 px, and pushed (`80a526e`).
+2. **Deploy to Vercel** — done: https://tutor-for-every-learner.vercel.app (`GEMINI_API_KEY`, `GROQ_API_KEY`, `GROQ_MODEL` set for Production).
+3. **Create the Supabase project**, run `supabase/schema.sql`, paste the three keys into Vercel, enable Google/Email auth, add `/auth/callback` to Redirect URLs. Verify: first chapter load writes a `chapter_cache` row, second load returns `source: "cache"`.
 4. **Rotate the Groq key** — it was pasted into chat. Update `.env.local` and Vercel.
-5. **Test the live link on a phone**: one chapter run, one camera doubt, one JEE paper.
+5. **Test the live link on a phone**: one chapter run, one camera doubt, one JEE paper. Preset lessons and the Learn → Diagnose path already pass at 320 px.
 
 ---
 

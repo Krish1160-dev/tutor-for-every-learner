@@ -6,6 +6,10 @@ An AI tutor for **Class 6–12 NCERT and JEE Main** that teaches the core idea, 
 
 Built for the **C3 hackathon** — problem statement: *"A tutor for every learner."*
 
+**Live demo:** https://tutor-for-every-learner.vercel.app
+
+> Current deploy runs fully without accounts. Add the three Supabase keys and redeploy to switch on saved scores, Google/email sign-in and the shared chapter cache — the app already degrades gracefully when they are absent.
+
 ---
 
 ## The problem
