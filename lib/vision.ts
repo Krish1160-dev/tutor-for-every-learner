@@ -1,4 +1,4 @@
-import { GoogleGenAI, Type } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
 import {
   doubtJSONInstruction,
   doubtMarkdownInstruction,
@@ -8,12 +8,15 @@ import { sanitizeDoubtSolution } from "./validate";
 import type { DoubtSolution, Language } from "./types";
 
 // Accuracy first: 3.5 Flash-Lite is the current multimodal model available to
-// this key (2.5 Flash is retired for new users). 3.1 Flash-Lite is the fallback.
+// this key (2.5 Flash is retired for new users). Low thinking reads a photo in
+// 1–5s instead of 14s, and the latest alias plus 3.1 Lite are the fallbacks.
 const GEMINI_VISION_MODELS: {
   model: string;
   thinkingBudget?: number;
+  thinkingLevel?: ThinkingLevel;
 }[] = [
-  { model: "gemini-3.5-flash-lite" },
+  { model: "gemini-3.5-flash-lite", thinkingLevel: ThinkingLevel.LOW },
+  { model: "gemini-flash-lite-latest", thinkingLevel: ThinkingLevel.LOW },
   { model: "gemini-3.1-flash-lite", thinkingBudget: 0 },
 ];
 const GROQ_VISION_MODELS = [
@@ -153,7 +156,7 @@ async function solveWithGemini(
   const userText = buildUserText(note, args);
   let lastError: unknown = null;
 
-  for (const { model, thinkingBudget } of GEMINI_VISION_MODELS) {
+  for (const { model, thinkingBudget, thinkingLevel } of GEMINI_VISION_MODELS) {
     const started = Date.now();
     try {
       const response = await ai.models.generateContent({
@@ -178,7 +181,9 @@ async function solveWithGemini(
           responseSchema: DOUBT_SCHEMA,
           temperature: 0.1,
           maxOutputTokens: 4096,
-          ...(typeof thinkingBudget === "number"
+          ...(thinkingLevel
+            ? { thinkingConfig: { thinkingLevel } }
+            : typeof thinkingBudget === "number"
             ? { thinkingConfig: { thinkingBudget } }
             : {}),
         },
