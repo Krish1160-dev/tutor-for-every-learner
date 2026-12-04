@@ -813,6 +813,7 @@ export default function Page() {
   return (
     <Shell
       step={step}
+      dense={stage === "review"}
       onReset={stage !== "start" ? reset : undefined}
       onBack={
         stage === "start"

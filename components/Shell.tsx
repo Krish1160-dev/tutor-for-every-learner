@@ -16,15 +16,22 @@ export function Shell({
   step,
   onReset,
   onBack,
+  dense = false,
   children,
 }: {
   step: number;
   onReset?: () => void;
   onBack?: () => void;
+  /** Tighten the chrome for screens that must fit without scrolling. */
+  dense?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col px-4 pb-28 pt-5 sm:px-6 sm:pb-10">
+    <div
+      className={`mx-auto flex min-h-dvh w-full max-w-3xl flex-col px-4 sm:px-6 sm:pb-10 ${
+        dense ? "pb-4 pt-3" : "pb-28 pt-5"
+      }`}
+    >
       {onBack && (
         <div className="mb-3 flex">
           <BackButton onBack={onBack} />
@@ -58,7 +65,10 @@ export function Shell({
         </div>
       </header>
 
-      <nav className="mt-5 flex items-center gap-1.5" aria-label="Progress">
+      <nav
+        className={`flex items-center gap-1.5 ${dense ? "mt-3" : "mt-5"}`}
+        aria-label="Progress"
+      >
         {STEPS.map((meta, i) => {
           const n = i + 1;
           const active = n === step;
@@ -102,11 +112,14 @@ export function Shell({
         })}
       </nav>
 
-      <main className="mt-6 flex-1">{children}</main>
+      <main className={`flex-1 ${dense ? "mt-3" : "mt-6"}`}>{children}</main>
 
-      <footer className="mt-8 text-center text-[11px] text-slate-400">
-        Built for the C3 hackathon · No streaks, no badges — just proof of learning.
-      </footer>
+      {!dense && (
+        <footer className="mt-8 text-center text-[11px] text-slate-400">
+          Built for the C3 hackathon · No streaks, no badges — just proof of
+          learning.
+        </footer>
+      )}
     </div>
   );
 }

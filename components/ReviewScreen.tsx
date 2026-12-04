@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import type {
   JudgeResult,
   Question,
   StudyConfig,
   TutorTurn,
 } from "@/lib/types";
-import { configSubtitle, configTitle } from "@/lib/types";
 import { ErrorBox, Spinner } from "./ui";
 
 const LETTERS = ["A", "B", "C", "D"];
@@ -32,6 +32,8 @@ type Props = {
 
 type Status = "correct" | "wrong" | "skipped";
 
+type Filter = "all" | "review" | "correct";
+
 export function ReviewScreen({
   config,
   questions,
@@ -51,90 +53,164 @@ export function ReviewScreen({
 }: Props) {
   const total = questions.length;
   const pct = total > 0 ? Math.round((beforeScore / total) * 100) : 0;
+  const [filter, setFilter] = useState<Filter>("all");
+  const [openIndex, setOpenIndex] = useState<number | null>(null);
+  const [tutorOpen, setTutorOpen] = useState(false);
+
+  const statuses = questions.map((q, i) => statusOf(q, answers[i]));
+  const needsReview = statuses.filter((s) => s !== "correct").length;
+  const correctCount = statuses.filter((s) => s === "correct").length;
+
+  const visible = questions
+    .map((_, i) => i)
+    .filter((i) =>
+      filter === "all"
+        ? true
+        : filter === "review"
+        ? statuses[i] !== "correct"
+        : statuses[i] === "correct"
+    );
+
+  const openPos = openIndex === null ? -1 : visible.indexOf(openIndex);
+  const openQuestion = openIndex === null ? null : questions[openIndex];
+  const isLast = openPos === visible.length - 1;
+
+  const goTo = (delta: number) => {
+    if (openPos < 0) return;
+    const next = visible[openPos + delta];
+    if (typeof next === "number") setOpenIndex(next);
+  };
+
+  const startProof = () => {
+    setOpenIndex(null);
+    setTutorOpen(false);
+    onSkipToProof();
+  };
 
   return (
-    <div className="animate-fade-up space-y-4">
-      <section className="card overflow-hidden">
-        <div className="bg-gradient-to-br from-brand-600 to-brand-800 px-5 py-5 text-white sm:px-6">
-          <p className="text-xs font-semibold uppercase tracking-widest text-white/70">
-            Your before score
-          </p>
-          <div className="mt-1 flex items-end gap-3">
-            <p className="text-5xl font-extrabold leading-none">
+    <div className="animate-fade-up space-y-1.5">
+      <section className="rounded-xl bg-gradient-to-r from-brand-600 to-brand-800 px-3 py-1.5 text-white">
+        <div className="flex items-center justify-between gap-2">
+          <p className="flex items-baseline gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-white/70">
+            Before score
+            <span className="text-base font-extrabold leading-none text-white">
               {beforeScore}
-              <span className="text-xl text-white/50">/{total}</span>
-            </p>
-            <p className="pb-1 text-sm font-semibold text-white/80">
-              {configTitle(config)}
-            </p>
-          </div>
-          <p className="mt-1 text-xs text-white/60">{configSubtitle(config)}</p>
-
-          <div className="mx-auto mt-4 h-2 w-full overflow-hidden rounded-full bg-white/20">
-            <div
-              className="h-full animate-bar rounded-full bg-mint-300"
-              style={{ width: `${pct}%` }}
-            />
-          </div>
-
-          <div className="mt-4 grid grid-cols-5 gap-1.5">
-            {questions.map((q, i) => {
-              const status = statusOf(q, answers[i]);
-              return (
-                <div
-                  key={i}
-                  className="rounded-xl bg-white/10 px-1 py-1.5 text-center"
-                  aria-label={`Question ${i + 1}: ${statusLabel(status)}`}
-                >
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-white/60">
-                    Q{i + 1}
-                  </p>
-                  <p className="text-base leading-tight">{STATUS_ICON[status]}</p>
-                </div>
-              );
-            })}
-          </div>
-          <p className="mt-2 text-center text-xs text-white/70">
-            ✅ correct · ❌ wrong · ⏭️ skipped
+              <span className="text-[10px] font-semibold text-white/50">
+                /{total}
+              </span>
+            </span>
+            <span className="text-[9px] font-semibold text-white/60">
+              {pct}%
+            </span>
           </p>
+          <button
+            onClick={() => setTutorOpen(true)}
+            className="min-h-[30px] shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-[9px] font-semibold text-white ring-1 ring-white/20 transition hover:bg-white/25"
+          >
+            🧑‍🏫 Tutor check
+          </button>
         </div>
-
-        <div className="px-5 py-4 sm:px-6">
-          <p className="text-sm leading-relaxed text-slate-600">
-            These are the exact questions you answered. We&apos;ll take them one
-            by one: what happened, why, and how to handle the same question type
-            next time.
-          </p>
+        <div className="mt-1 h-0.5 w-full overflow-hidden rounded-full bg-white/20">
+          <div
+            className="h-full animate-bar rounded-full bg-mint-300"
+            style={{ width: `${pct}%` }}
+          />
         </div>
       </section>
 
-      <div className="pt-1">
-        <h2 className="text-lg font-extrabold text-ink">
-          Question-by-question breakdown
-        </h2>
-        <p className="mt-1 text-sm text-slate-500">
-          Five questions, five honest explanations.
-        </p>
+      <div className="grid grid-cols-3 gap-0.5 rounded-lg bg-white p-0.5 ring-1 ring-black/5">
+        {(
+          [
+            ["all", `All (${total})`],
+            ["review", `Needs Review (${needsReview})`],
+            ["correct", `Correct (${correctCount})`],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            onClick={() => setFilter(key)}
+            aria-pressed={filter === key}
+            className={`min-h-[30px] rounded-md px-1 py-0.5 text-[10px] font-bold transition ${
+              filter === key
+                ? "bg-brand-600 text-white"
+                : "text-slate-600 hover:bg-slate-50"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
-      {questions.map((q, i) => (
-        <QuestionCard key={i} question={q} index={i} chosen={answers[i]} />
-      ))}
+      <div className="space-y-1.5">
+        {visible.map((i) => (
+          <QuestionRow
+            key={i}
+            question={questions[i]}
+            index={i}
+            chosen={answers[i]}
+            onOpen={() => setOpenIndex(i)}
+          />
+        ))}
+        {visible.length === 0 && (
+          <p className="rounded-xl bg-white px-3 py-4 text-center text-xs text-slate-500 ring-1 ring-black/5">
+            Nothing in this filter.
+          </p>
+        )}
+      </div>
 
-      <TutorCheck
-        config={config}
-        weakest={weakest}
-        isStretch={isStretch}
-        tutor={tutor}
-        attempt={attempt}
-        judge={judge}
-        loading={tutorLoading}
-        error={tutorError}
-        onSubmitReply={onSubmitReply}
-        onRetryExplanation={onRetryExplanation}
-        onRetryTutor={onRetryTutor}
-        onSkipToProof={onSkipToProof}
-      />
+      <button
+        onClick={startProof}
+        className="btn-primary w-full py-2 text-sm"
+      >
+        Continue to Proof →
+      </button>
+
+      {openQuestion && openIndex !== null && (
+        <SolutionView
+          question={openQuestion}
+          index={openIndex}
+          chosen={answers[openIndex]}
+          position={Math.max(openPos, 0)}
+          total={visible.length}
+          isLast={isLast}
+          onClose={() => setOpenIndex(null)}
+          onPrev={() => goTo(-1)}
+          onNext={() => goTo(1)}
+          onStartProof={startProof}
+        />
+      )}
+
+      {tutorOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div className="fixed inset-0 z-[60] flex flex-col bg-slate-50">
+            <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3">
+              <button
+                onClick={() => setTutorOpen(false)}
+                className="flex min-h-[44px] items-center gap-2 rounded-full px-3 text-xs font-bold text-slate-600 ring-1 ring-slate-200 transition hover:bg-slate-50"
+              >
+                ← Back to all 5 questions
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto overscroll-contain p-4">
+              <TutorCheck
+                config={config}
+                weakest={weakest}
+                isStretch={isStretch}
+                tutor={tutor}
+                attempt={attempt}
+                judge={judge}
+                loading={tutorLoading}
+                error={tutorError}
+                onSubmitReply={onSubmitReply}
+                onRetryExplanation={onRetryExplanation}
+                onRetryTutor={onRetryTutor}
+                onSkipToProof={startProof}
+              />
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
@@ -155,33 +231,9 @@ const STATUS_LABEL: Record<Status, string> = {
   skipped: "Skipped",
 };
 
-function statusLabel(status: Status): string {
-  return STATUS_LABEL[status];
-}
-
 function statusOf(q: Question, chosen: number | undefined): Status {
   if (typeof chosen !== "number" || chosen < 0) return "skipped";
   return chosen === q.correct ? "correct" : "wrong";
-}
-
-function reasonFor(q: Question, chosen: number | undefined): string {
-  if (typeof chosen !== "number" || chosen < 0) {
-    return q.keyConcept
-      ? `You skipped this one. To start it, you needed the idea of ${q.keyConcept}. Use the solution below to see how the first step works.`
-      : `You skipped this one. The key idea was: ${q.explanation}`;
-  }
-
-  if (chosen === q.correct) {
-    return q.explanation
-      ? `Your reasoning matched the rule being tested. ${q.explanation}`
-      : "Your reasoning matched the rule being tested.";
-  }
-
-  const tag = q.tags[String(chosen)];
-  if (tag) {
-    return `Choosing "${q.options[chosen]}" points to this misconception: ${tag}. ${q.explanation}`;
-  }
-  return `"${q.options[chosen]}" does not satisfy the rule this question tests. ${q.explanation}`;
 }
 
 function solutionFor(q: Question): string {
@@ -207,102 +259,291 @@ function statusBadgeClass(status: Status): string {
   return "bg-slate-100 text-slate-600 ring-slate-200";
 }
 
-function QuestionCard({
+function whyFor(q: Question, chosen: number | undefined): string {
+  if (typeof chosen !== "number" || chosen < 0) {
+    return q.keyConcept
+      ? `You skipped this one. It tests ${q.keyConcept}.`
+      : "You skipped this one. Read the first step below to see how it starts.";
+  }
+  if (chosen === q.correct) {
+    return q.keyConcept
+      ? `You applied ${q.keyConcept} correctly.`
+      : "Your reasoning matched the rule being tested.";
+  }
+  const tag = q.tags[String(chosen)];
+  return tag
+    ? `Your pick points to this misconception: ${tag}.`
+    : "Your pick does not satisfy the rule this question tests.";
+}
+
+function stepsFor(q: Question): string[] {
+  const lines = solutionFor(q)
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => line.replace(/^step\s*\d+\s*[:.)-]\s*/i, "").trim());
+  return lines.length > 0 ? lines : [solutionFor(q)];
+}
+
+/** One compact row: badge, status, truncated title, answer tag, action. */
+function QuestionRow({
   question,
   index,
   chosen,
+  onOpen,
 }: {
   question: Question;
   index: number;
   chosen: number | undefined;
+  onOpen: () => void;
 }) {
   const status = statusOf(question, chosen);
   const chosenIndex =
     typeof chosen === "number" && chosen >= 0 ? chosen : null;
-  const answered = chosenIndex !== null;
-  const correctOption = question.options[question.correct];
-  const chosenOption =
-    chosenIndex !== null ? question.options[chosenIndex] : null;
+  const pick =
+    chosenIndex !== null
+      ? `${LETTERS[chosenIndex]} · ${question.options[chosenIndex]}`
+      : "Skipped";
+  const needsWork = status !== "correct";
 
   return (
-    <article className="card p-5 sm:p-6">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs font-bold uppercase tracking-wide text-slate-400">
-            Question {index + 1}
+    <article className="flex max-h-[60px] items-center gap-2 rounded-xl bg-white px-2 py-0.5 ring-1 ring-black/5">
+      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-[10px] font-extrabold text-slate-700">
+        Q{index + 1}
+      </span>
+
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span
+            className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold ring-1 ${statusBadgeClass(
+              status
+            )}`}
+          >
+            {STATUS_ICON[status]} {STATUS_LABEL[status]}
+          </span>
+          <p className="truncate text-[12px] font-bold leading-tight text-ink">
+            {question.question}
           </p>
-          {question.keyConcept && (
-            <p className="mt-0.5 text-[11px] font-medium text-brand-600">
-              {question.keyConcept}
-            </p>
-          )}
         </div>
-        <span
-          className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ring-1 ${statusBadgeClass(
-            status
-          )}`}
+        <p className="mt-0.5 truncate text-[10px] leading-tight text-slate-500">
+          <span
+            className={
+              status === "wrong"
+                ? "font-semibold text-rose-600"
+                : status === "correct"
+                ? "font-semibold text-mint-700"
+                : "font-semibold text-slate-500"
+            }
+          >
+            Your pick: {pick}
+          </span>
+          <span className="mx-1 text-slate-300">vs</span>
+          <span className="font-semibold text-mint-700">
+            Ans: {LETTERS[question.correct]}
+          </span>
+        </p>
+      </div>
+
+      <button
+        onClick={onOpen}
+        className={`min-h-[36px] shrink-0 rounded-lg px-2.5 py-1.5 text-[10px] font-bold transition ${
+          needsWork
+            ? "bg-brand-600 text-white hover:bg-brand-700"
+            : "bg-slate-100 text-slate-600 ring-1 ring-slate-200 hover:bg-slate-200"
+        }`}
+      >
+        See Solution →
+      </button>
+    </article>
+  );
+}
+
+/** Focused full-screen view for exactly one question. */
+function SolutionView({
+  question,
+  index,
+  chosen,
+  position,
+  total,
+  isLast,
+  onClose,
+  onPrev,
+  onNext,
+  onStartProof,
+}: {
+  question: Question;
+  index: number;
+  chosen: number | undefined;
+  position: number;
+  total: number;
+  isLast: boolean;
+  onClose: () => void;
+  onPrev: () => void;
+  onNext: () => void;
+  onStartProof: () => void;
+}) {
+  const status = statusOf(question, chosen);
+  const chosenIndex =
+    typeof chosen === "number" && chosen >= 0 ? chosen : null;
+  const steps = stepsFor(question);
+  const rule =
+    question.examTip ||
+    (question.keyConcept
+      ? `For this question type, start from ${question.keyConcept} and check the final answer against the rule.`
+      : "Always re-read the question, apply the exact rule, and check the answer against the given values.");
+
+  useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = previous;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [onClose]);
+
+  const overlay = (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Solution for question ${index + 1}`}
+      className="fixed inset-0 z-[70] flex flex-col bg-slate-50"
+    >
+      <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2.5">
+        <button
+          onClick={onClose}
+          className="flex min-h-[40px] items-center gap-1.5 rounded-full px-3 text-[11px] font-bold text-slate-600 ring-1 ring-slate-200 transition hover:bg-slate-50"
         >
-          {STATUS_ICON[status]} {STATUS_LABEL[status]}
+          ← Back to All 5 Questions
+        </button>
+        <span className="shrink-0 text-[10px] font-semibold text-slate-400">
+          {position + 1} / {total}
         </span>
       </div>
 
-      <p className="mt-2 text-base font-bold leading-snug text-ink">
-        {question.question}
-      </p>
+      <div className="flex-1 overflow-y-auto overscroll-contain px-3 py-3">
+        <div className="mx-auto w-full max-w-xl space-y-2.5">
+          <section className="rounded-2xl bg-white p-3.5 ring-1 ring-black/5">
+            <div className="flex items-center gap-2">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand-50 text-[11px] font-extrabold text-brand-700">
+                Q{index + 1}
+              </span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 ${statusBadgeClass(
+                  status
+                )}`}
+              >
+                {STATUS_ICON[status]} {STATUS_LABEL[status]}
+              </span>
+            </div>
+            <p className="mt-2 text-sm font-bold leading-snug text-ink">
+              {question.question}
+            </p>
 
-      <div className="mt-3 space-y-1.5 rounded-2xl bg-slate-50 p-3.5 text-sm ring-1 ring-black/5">
-        <p
-          className={
-            status === "correct"
-              ? "text-mint-700"
-              : status === "wrong"
-              ? "text-rose-700"
-              : "text-slate-500"
-          }
-        >
-          <span className="font-semibold">Your answer:</span>{" "}
-          {chosenIndex !== null
-            ? `${LETTERS[chosenIndex]} ${chosenOption} ${STATUS_ICON[status]}`
-            : "Skipped — not attempted"}
-        </p>
-        <p className="text-mint-700">
-          <span className="font-semibold">Correct answer:</span>{" "}
-          {LETTERS[question.correct]} {correctOption}
-        </p>
-      </div>
+            <div className="mt-2.5 grid gap-1.5 sm:grid-cols-2">
+              <div
+                className={`rounded-xl px-3 py-2 text-[11px] ring-1 ${
+                  status === "correct"
+                    ? "bg-mint-500/10 text-mint-700 ring-mint-500/30"
+                    : status === "wrong"
+                    ? "bg-rose-50 text-rose-700 ring-rose-200"
+                    : "bg-slate-50 text-slate-600 ring-slate-200"
+                }`}
+              >
+                <p className="text-[9px] font-bold uppercase tracking-wide opacity-70">
+                  Your answer
+                </p>
+                <p className="mt-0.5 font-semibold">
+                  {chosenIndex !== null
+                    ? `${LETTERS[chosenIndex]} · ${question.options[chosenIndex]}`
+                    : "Skipped — not attempted"}
+                </p>
+              </div>
+              <div className="rounded-xl bg-mint-500/10 px-3 py-2 text-[11px] text-mint-700 ring-1 ring-mint-500/30">
+                <p className="text-[9px] font-bold uppercase tracking-wide opacity-70">
+                  Correct answer
+                </p>
+                <p className="mt-0.5 font-semibold">
+                  {LETTERS[question.correct]} · {question.options[question.correct]}
+                </p>
+              </div>
+            </div>
+          </section>
 
-      <div className="mt-3">
-        <p className="text-xs font-bold uppercase tracking-wide text-slate-400">
-          {status === "correct"
-            ? "Why your reasoning worked"
-            : status === "skipped"
-            ? "What you needed to start"
-            : "What went wrong"}
-        </p>
-        <p className="mt-1 text-sm leading-relaxed text-slate-700">
-          {reasonFor(question, chosen)}
-        </p>
-      </div>
+          <section className="rounded-2xl bg-white p-3.5 ring-1 ring-black/5">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+              {status === "correct" ? "Why it worked" : "Why it went wrong"}
+            </p>
+            <p className="mt-1 text-[12px] leading-relaxed text-slate-700">
+              {whyFor(question, chosen)}
+            </p>
+          </section>
 
-      <div className="mt-3 rounded-2xl bg-brand-50/60 p-3.5 ring-1 ring-brand-100">
-        <p className="text-xs font-bold uppercase tracking-wide text-brand-700">
-          How to solve this type
-        </p>
-        <p className="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
-          {solutionFor(question)}
-        </p>
-      </div>
+          <section className="rounded-2xl bg-white p-3.5 ring-1 ring-black/5">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+              Step-by-step solution
+            </p>
+            <ol className="mt-2 space-y-2">
+              {steps.map((step, i) => (
+                <li key={i} className="flex gap-2">
+                  <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-brand-50 text-[10px] font-bold text-brand-700">
+                    {i + 1}
+                  </span>
+                  <span className="min-w-0 text-[12px] leading-relaxed text-slate-700">
+                    {step}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </section>
 
-      {question.examTip && (
-        <div className="mt-2 rounded-2xl bg-amber-50 p-3.5 text-sm leading-relaxed text-amber-900 ring-1 ring-amber-200">
-          <p className="text-xs font-bold uppercase tracking-wide text-amber-700">
-            How to handle similar questions
-          </p>
-          <p className="mt-1">{question.examTip}</p>
+          <section className="rounded-2xl bg-amber-50 p-3.5 ring-1 ring-amber-200">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-amber-700">
+              Exam rule / shortcut
+            </p>
+            <p className="mt-1 text-[12px] leading-relaxed text-amber-900">
+              {rule}
+            </p>
+          </section>
         </div>
-      )}
-    </article>
+      </div>
+
+      <div className="border-t border-slate-200 bg-white px-3 pb-[calc(0.6rem_+_env(safe-area-inset-bottom))] pt-2.5">
+        <div className="mx-auto flex w-full max-w-xl items-center gap-2">
+          <button
+            onClick={onPrev}
+            disabled={position <= 0}
+            className="min-h-[42px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-2 py-2 text-[11px] font-bold text-slate-600 transition hover:bg-slate-100 disabled:opacity-40"
+          >
+            ← Previous Question
+          </button>
+          {isLast ? (
+            <button
+              onClick={onStartProof}
+              className="min-h-[42px] flex-1 rounded-xl bg-brand-600 px-2 py-2 text-[11px] font-bold text-white transition hover:bg-brand-700"
+            >
+              Start Proof Test →
+            </button>
+          ) : (
+            <button
+              onClick={onNext}
+              className="min-h-[42px] flex-1 rounded-xl bg-brand-600 px-2 py-2 text-[11px] font-bold text-white transition hover:bg-brand-700"
+            >
+              Next Question →
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
   );
+
+  // The review screen animates with a transform, which would trap a fixed
+  // overlay inside it; portal to <body> so the solution really is full-screen.
+  if (typeof document === "undefined") return overlay;
+  return createPortal(overlay, document.body);
 }
 
 // ---------------------------------------------------------------------------
