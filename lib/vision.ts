@@ -7,17 +7,27 @@ import {
 import { sanitizeDoubtSolution } from "./validate";
 import type { DoubtSolution, Language } from "./types";
 
-// Accuracy first: 3.5 Flash-Lite is the current multimodal model available to
-// this key (2.5 Flash is retired for new users). Low thinking reads a photo in
-// 1–5s instead of 14s, and the latest alias plus 3.1 Lite are the fallbacks.
+// gemini-2.5-flash is retired for new API keys (404), so 3.5 Flash-Lite is the
+// working multimodal model. HIGH thinking is required for long calculus /
+// organic mechanisms; the lower-thinking aliases keep the request alive if the
+// primary is overloaded.
 const GEMINI_VISION_MODELS: {
   model: string;
   thinkingBudget?: number;
   thinkingLevel?: ThinkingLevel;
+  timeoutMs: number;
 }[] = [
-  { model: "gemini-3.5-flash-lite", thinkingLevel: ThinkingLevel.LOW },
-  { model: "gemini-flash-lite-latest", thinkingLevel: ThinkingLevel.LOW },
-  { model: "gemini-3.1-flash-lite", thinkingBudget: 0 },
+  {
+    model: "gemini-3.5-flash-lite",
+    thinkingLevel: ThinkingLevel.HIGH,
+    timeoutMs: 40_000,
+  },
+  {
+    model: "gemini-flash-lite-latest",
+    thinkingLevel: ThinkingLevel.LOW,
+    timeoutMs: 15_000,
+  },
+  { model: "gemini-3.1-flash-lite", thinkingBudget: 0, timeoutMs: 12_000 },
 ];
 const GROQ_VISION_MODELS = [
   process.env.GROQ_VISION_MODEL,
@@ -146,19 +156,26 @@ async function solveWithGemini(
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error("MISSING_GEMINI_KEY");
 
-  const ai = new GoogleGenAI({
-    apiKey,
-    // Leave headroom for the cross-provider fallback inside Vercel's 60s cap.
-    httpOptions: { apiVersion: "v1beta", timeout: 20000 },
-  });
-
   const systemInstruction = `${doubtSystemPrompt(args)}\n\n${doubtJSONInstruction()}`;
   const userText = buildUserText(note, args);
   let lastError: unknown = null;
+  const deadline = Date.now() + 46_000;
 
-  for (const { model, thinkingBudget, thinkingLevel } of GEMINI_VISION_MODELS) {
+  for (const {
+    model,
+    thinkingBudget,
+    thinkingLevel,
+    timeoutMs,
+  } of GEMINI_VISION_MODELS) {
+    if (Date.now() > deadline) break;
     const started = Date.now();
     try {
+      // Each model gets its own client so a slow HIGH-thinking attempt does
+      // not consume the timeout of the faster fallbacks.
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: { apiVersion: "v1beta", timeout: timeoutMs },
+      });
       const response = await ai.models.generateContent({
         model,
         contents: [
@@ -211,12 +228,12 @@ async function solveWithGemini(
 
 function buildUserText(note: string | undefined, args: { standard?: string; subject?: string; language: Language }): string {
   return [
-    "Transcribe and solve the question in this photo.",
+    "Transcribe and solve the problem in this photo. It may be a long multi-step calculus, organic mechanism or physics numerical — show every step and never skip working.",
     note ? `The student added this note: "${note}"` : "",
     args.standard ? `Student's class/level: ${args.standard}` : "",
     args.subject ? `Subject hint from the app: ${args.subject}` : "",
     `Answer language: ${args.language}.`,
-    "Detect the subject and topic yourself. Verify the final answer before replying.",
+    "Detect the subject and topic yourself. Put main equations in $$...$$. Verify by differentiating back, substituting, resolving the limit form or checking units before replying.",
   ]
     .filter(Boolean)
     .join("\n");

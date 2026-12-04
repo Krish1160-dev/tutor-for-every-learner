@@ -6,11 +6,16 @@ import { postJSON } from "@/lib/client";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { LANGUAGES, type DoubtSolution, type Language } from "@/lib/types";
 import { BackButton } from "./BackButton";
-import { MathInline } from "./Math";
+import { MathBlock, MathInline } from "./Math";
 import { Spinner } from "./ui";
 
 const DISCLAIMER =
   "AI can make mistakes. Please verify critical steps with your NCERT textbook or teacher.";
+
+const CAMERA_HELP =
+  "Camera access looks blocked. Allow Camera for this site in your browser settings, then tap Try Again.";
+const GALLERY_HELP =
+  "Photos & Media access looks blocked. Allow Photos & Media for this site in your browser settings, then tap Try Again.";
 
 async function loadImage(file: File): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -28,12 +33,15 @@ async function loadImage(file: File): Promise<HTMLImageElement> {
   });
 }
 
-/** Shrink phone photos before upload so the request stays well under limits. */
+/**
+ * Shrink phone photos before upload. 1400 px / JPEG 0.85 keeps tiny limits,
+ * integral bounds and exponents sharp while staying around 300–450 KB.
+ */
 async function downscale(
   file: File
 ): Promise<{ dataUrl: string; mimeType: string; bytes: number }> {
   const img = await loadImage(file);
-  const maxSide = 1024;
+  const maxSide = 1400;
   const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
   const width = Math.max(1, Math.round(img.width * scale));
   const height = Math.max(1, Math.round(img.height * scale));
@@ -50,12 +58,12 @@ async function downscale(
   ctx.fillRect(0, 0, width, height);
   ctx.drawImage(img, 0, 0, width, height);
 
-  // Start at the requested 1024 px / 0.8 JPEG. If the result is still over
-  // ~250 KB, step the quality down rather than sending a huge payload.
-  let quality = 0.8;
+  // Start at 0.85. If a very detailed page still exceeds ~450 KB, reduce the
+  // quality slightly rather than losing resolution on small symbols.
+  let quality = 0.85;
   let dataUrl = canvas.toDataURL("image/jpeg", quality);
-  while (dataUrl.length > 330_000 && quality > 0.5) {
-    quality = Math.max(0.5, quality - 0.1);
+  while (dataUrl.length > 610_000 && quality > 0.55) {
+    quality = Math.max(0.55, quality - 0.05);
     dataUrl = canvas.toDataURL("image/jpeg", quality);
   }
 
@@ -70,8 +78,12 @@ export function DoubtSolver({ language = "English" }: { language?: Language }) {
   const [lang, setLang] = useState<Language>(language);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [permissionIssue, setPermissionIssue] = useState<string | null>(null);
+  const [previewBytes, setPreviewBytes] = useState(0);
   const [solution, setSolution] = useState<DoubtSolution | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
+  const galleryRef = useRef<HTMLInputElement>(null);
+  const lastPickerRef = useRef<"camera" | "gallery">("camera");
 
   useEffect(() => {
     setLang(language);
@@ -105,28 +117,71 @@ export function DoubtSolver({ language = "English" }: { language?: Language }) {
   const close = useCallback(() => {
     setOpen(false);
     setError(null);
+    setPermissionIssue(null);
   }, []);
 
   const reset = useCallback(() => {
     setPreview(null);
+    setPreviewBytes(0);
     setNote("");
     setError(null);
+    setPermissionIssue(null);
     setSolution(null);
     setBusy(false);
-    if (inputRef.current) inputRef.current.value = "";
+    if (cameraRef.current) cameraRef.current.value = "";
+    if (galleryRef.current) galleryRef.current.value = "";
   }, []);
 
-  const pick = useCallback(async (file: File | undefined) => {
-    if (!file) return;
+  const openPicker = useCallback((source: "camera" | "gallery") => {
+    lastPickerRef.current = source;
     setError(null);
-    setSolution(null);
+    setPermissionIssue(null);
     try {
-      const { dataUrl } = await downscale(file);
-      setPreview(dataUrl);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not read that image.");
+      const input =
+        source === "camera" ? cameraRef.current : galleryRef.current;
+      input?.click();
+    } catch {
+      setPermissionIssue(source === "camera" ? CAMERA_HELP : GALLERY_HELP);
     }
   }, []);
+
+  const pick = useCallback(
+    async (file: File | undefined, source: "camera" | "gallery") => {
+      setError(null);
+      setSolution(null);
+
+      if (!file || file.size === 0) {
+        setPermissionIssue(source === "camera" ? CAMERA_HELP : GALLERY_HELP);
+        return;
+      }
+      if (file.type && !file.type.startsWith("image/")) {
+        setError("That file is not an image. Pick a JPG, PNG or HEIC photo.");
+        return;
+      }
+
+      setPermissionIssue(null);
+      try {
+        const { dataUrl, bytes } = await downscale(file);
+        setPreview(dataUrl);
+        setPreviewBytes(bytes);
+      } catch (e) {
+        const name = e instanceof DOMException ? e.name : "";
+        const message = e instanceof Error ? e.message : String(e);
+        if (
+          name === "NotAllowedError" ||
+          name === "SecurityError" ||
+          /permission|denied|not allowed/i.test(message)
+        ) {
+          setPermissionIssue(
+            source === "camera" ? CAMERA_HELP : GALLERY_HELP
+          );
+        } else {
+          setError(message || "Could not read that image. Try another photo.");
+        }
+      }
+    },
+    []
+  );
 
   const solve = useCallback(async () => {
     if (!preview) {
@@ -210,7 +265,7 @@ export function DoubtSolver({ language = "English" }: { language?: Language }) {
               <div className="mt-2.5">
                 <p className="text-sm font-bold text-ink">Camera doubt solver</p>
                 <p className="text-xs text-slate-500">
-                  Photograph any textbook or exam question.
+                  Take a photo or pick one from your gallery.
                 </p>
               </div>
             </div>
@@ -221,15 +276,30 @@ export function DoubtSolver({ language = "English" }: { language?: Language }) {
               ) : (
                 <div className="space-y-4">
                   <input
-                    ref={inputRef}
+                    ref={cameraRef}
                     type="file"
                     accept="image/*"
                     capture="environment"
-                    onChange={(e) => void pick(e.target.files?.[0])}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      void pick(file, "camera");
+                      e.target.value = "";
+                    }}
+                    className="hidden"
+                  />
+                  <input
+                    ref={galleryRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      void pick(file, "gallery");
+                      e.target.value = "";
+                    }}
                     className="hidden"
                   />
 
-                  {preview ? (
+                  {preview && (
                     <div className="relative overflow-hidden rounded-2xl ring-1 ring-black/5">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
@@ -240,29 +310,72 @@ export function DoubtSolver({ language = "English" }: { language?: Language }) {
                       <button
                         onClick={() => {
                           setPreview(null);
+                          setPreviewBytes(0);
                           setSolution(null);
-                          if (inputRef.current) inputRef.current.value = "";
+                          if (cameraRef.current) cameraRef.current.value = "";
+                          if (galleryRef.current) galleryRef.current.value = "";
                         }}
                         className="absolute right-2 top-2 rounded-full bg-white/90 px-3 py-2 text-xs font-semibold text-slate-600 ring-1 ring-black/5"
                       >
-                        Retake
+                        Remove
                       </button>
+                      {previewBytes > 0 && (
+                        <span className="absolute bottom-2 left-2 rounded-full bg-ink/70 px-2 py-1 text-[10px] font-semibold text-white">
+                          {Math.round(previewBytes / 1024)} KB · 1400px max
+                        </span>
+                      )}
                     </div>
-                  ) : (
+                  )}
+
+                  <div className="grid grid-cols-2 gap-2">
                     <button
-                      onClick={() => inputRef.current?.click()}
-                      className="flex w-full flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/60 px-4 py-8 text-center transition hover:border-brand-300 hover:bg-brand-50/40"
+                      type="button"
+                      onClick={() => openPicker("camera")}
+                      className="flex min-h-[78px] flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/60 px-2 py-3 text-center transition hover:border-brand-300 hover:bg-brand-50/40"
                     >
-                      <span className="text-2xl" aria-hidden>
-                        📸
+                      <span className="text-xl" aria-hidden>
+                        📷
                       </span>
-                      <span className="text-sm font-semibold text-ink">
-                        Take a photo or upload
+                      <span className="text-xs font-bold text-ink">
+                        Take Photo
                       </span>
-                      <span className="text-xs text-slate-500">
-                        Crop to the question. Bright light, steady hand.
+                      <span className="text-[10px] text-slate-500">
+                        Rear camera
                       </span>
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => openPicker("gallery")}
+                      className="flex min-h-[78px] flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/60 px-2 py-3 text-center transition hover:border-brand-300 hover:bg-brand-50/40"
+                    >
+                      <span className="text-xl" aria-hidden>
+                        🖼️
+                      </span>
+                      <span className="text-xs font-bold text-ink">
+                        Choose from Gallery
+                      </span>
+                      <span className="text-[10px] text-slate-500">
+                        Photos &amp; media
+                      </span>
+                    </button>
+                  </div>
+
+                  {permissionIssue && (
+                    <div
+                      role="alert"
+                      className="rounded-xl bg-amber-50 px-3 py-2.5 text-amber-800 ring-1 ring-amber-200"
+                    >
+                      <p className="text-xs leading-relaxed">
+                        🔒 {permissionIssue}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => openPicker(lastPickerRef.current)}
+                        className="mt-2 min-h-[40px] rounded-full bg-amber-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-amber-700"
+                      >
+                        Try Again
+                      </button>
+                    </div>
                   )}
 
                   <div>
@@ -348,7 +461,7 @@ export function DoubtSolver({ language = "English" }: { language?: Language }) {
 function SolutionView({ solution }: { solution: DoubtSolution }) {
   return (
     <div className="space-y-4">
-      <Section title="1. Subject & Question Read" tone="slate">
+      <Section title="1. Question Read" tone="slate">
         {solution.subject && (
           <p className="mb-2 inline-flex rounded-full bg-brand-100 px-2.5 py-1 text-[11px] font-bold text-brand-700">
             {solution.subject}
@@ -367,13 +480,13 @@ function SolutionView({ solution }: { solution: DoubtSolution }) {
         </p>
       </Section>
 
-      <Section title="2. Concept / Formula / Rule Used" tone="brand">
+      <Section title="2. Formula / Theorem Used" tone="brand">
         <p className="text-sm leading-relaxed text-slate-700">
           <RichText text={solution.concept} />
         </p>
       </Section>
 
-      <Section title="3. Step-by-Step Solution" tone="slate">
+      <Section title="3. Detailed Step-by-Step Solution" tone="slate">
         <ol className="space-y-2">
           {solution.steps.map((step, i) => (
             <li
@@ -426,13 +539,25 @@ function RichText({ text }: { text: string }) {
       {parts.map((part, i) => {
         if (!part) return null;
         if (part.startsWith("$$") && part.endsWith("$$")) {
-          return <MathInline key={i} latex={part.slice(2, -2).trim()} />;
+          return (
+            <MathBlock
+              key={i}
+              latex={part.slice(2, -2).trim()}
+              className="my-2"
+            />
+          );
         }
         if (part.startsWith("$") && part.endsWith("$")) {
           return <MathInline key={i} latex={part.slice(1, -1).trim()} />;
         }
         if (part.startsWith("\\[") && part.endsWith("\\]")) {
-          return <MathInline key={i} latex={part.slice(2, -2).trim()} />;
+          return (
+            <MathBlock
+              key={i}
+              latex={part.slice(2, -2).trim()}
+              className="my-2"
+            />
+          );
         }
         if (part.startsWith("\\(") && part.endsWith("\\)")) {
           return <MathInline key={i} latex={part.slice(2, -2).trim()} />;

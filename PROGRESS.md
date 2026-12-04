@@ -18,6 +18,7 @@
 - `v4` — skip on every question, subdued half-width **Skip to Proof**, back button on every screen (`eaf9a00`, pushed).
 - `v4.1` — touch/mobile pass: 44px tap targets, 16px inputs (no iOS zoom), safe-area padding, sheet scroll lock, focus rings, reduced-motion support.
 - `v4.2` — universal camera solver: 1024px / JPEG 0.8 compression (<250 KB), Gemini 3.5 Flash-Lite structured output, Groq fallback, auto subject/topic detection, KaTeX-safe 4-section answers, specific API errors.
+- `v4.3` — gallery + camera pickers with permission-aware retry, 1400px / JPEG 0.85 compression (~300–450 KB), HIGH-thinking Gemini for long calculus/organic/physics derivations, display equations, and the new 4-section format.
 - GitHub CLI is authenticated as **Krish1160-dev**.
 - Production server runs on <http://localhost:3000> (`npm start`).
 

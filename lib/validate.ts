@@ -599,7 +599,7 @@ export function sanitizeDoubtSolution(input: unknown): DoubtSolution {
   );
   const rawSteps = o.steps ?? o.solution_steps ?? o.solution ?? o.working;
   const steps = Array.isArray(rawSteps)
-    ? rawSteps.map((s) => str(s)).filter(Boolean).slice(0, 12)
+    ? rawSteps.map((s) => str(s)).filter(Boolean).slice(0, 24)
     : [];
 
   // Never lose a correct working just because the last key is missing.
