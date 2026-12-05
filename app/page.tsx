@@ -19,6 +19,8 @@ import {
   isStandard,
   isSubject,
   normalizeConfig,
+  type Confidence,
+  type ConfidenceEntry,
   type JudgeResult,
   type Lesson,
   type Preset,
@@ -53,6 +55,7 @@ export default function Page() {
   const [diagnostic, setDiagnostic] = useState<Question[]>([]);
   const [diagIndex, setDiagIndex] = useState(0);
   const [diagAnswers, setDiagAnswers] = useState<number[]>([]);
+  const [diagConfidence, setDiagConfidence] = useState<ConfidenceEntry[]>([]);
   const [beforeScore, setBeforeScore] = useState<number | null>(null);
   const [wrongTags, setWrongTags] = useState<string[]>([]);
   const [weakest, setWeakest] = useState("");
@@ -65,6 +68,7 @@ export default function Page() {
   const [proof, setProof] = useState<Question[]>([]);
   const [proofIndex, setProofIndex] = useState(0);
   const [proofAnswers, setProofAnswers] = useState<number[]>([]);
+  const [proofConfidence, setProofConfidence] = useState<ConfidenceEntry[]>([]);
   const [afterScore, setAfterScore] = useState<number | null>(null);
   const [usedPresetId, setUsedPresetId] = useState<string | null>(null);
   const [entry, setEntry] = useState<"hub" | "chapter">("hub");
@@ -101,6 +105,9 @@ export default function Page() {
           setDiagnostic(Array.isArray(s.diagnostic) ? s.diagnostic : []);
           setDiagIndex(Number(s.diagIndex) || 0);
           setDiagAnswers(Array.isArray(s.diagAnswers) ? s.diagAnswers : []);
+          setDiagConfidence(
+            Array.isArray(s.diagConfidence) ? s.diagConfidence : []
+          );
           setBeforeScore(
             typeof s.beforeScore === "number" ? s.beforeScore : null
           );
@@ -118,6 +125,9 @@ export default function Page() {
           setProofIndex(Number(s.proofIndex) || 0);
           setProofAnswers(
             Array.isArray(s.proofAnswers) ? s.proofAnswers : []
+          );
+          setProofConfidence(
+            Array.isArray(s.proofConfidence) ? s.proofConfidence : []
           );
           setAfterScore(
             typeof s.afterScore === "number" ? s.afterScore : null
@@ -224,6 +234,7 @@ export default function Page() {
           diagnostic,
           diagIndex,
           diagAnswers,
+          diagConfidence,
           beforeScore,
           wrongTags,
           weakest,
@@ -236,6 +247,7 @@ export default function Page() {
           proof,
           proofIndex,
           proofAnswers,
+          proofConfidence,
           afterScore,
           usedPresetId,
           entry,
@@ -252,6 +264,7 @@ export default function Page() {
     diagnostic,
     diagIndex,
     diagAnswers,
+    diagConfidence,
     beforeScore,
     wrongTags,
     weakest,
@@ -264,6 +277,7 @@ export default function Page() {
     proof,
     proofIndex,
     proofAnswers,
+    proofConfidence,
     afterScore,
     usedPresetId,
     entry,
@@ -280,6 +294,7 @@ export default function Page() {
     setDiagnostic([]);
     setDiagIndex(0);
     setDiagAnswers([]);
+    setDiagConfidence([]);
     setBeforeScore(null);
     setWrongTags([]);
     setWeakest("");
@@ -292,6 +307,7 @@ export default function Page() {
     setProof([]);
     setProofIndex(0);
     setProofAnswers([]);
+    setProofConfidence([]);
     setAfterScore(null);
     setUsedPresetId(null);
     setEntry("hub");
@@ -409,6 +425,7 @@ export default function Page() {
       setDiagnostic([]);
       setDiagIndex(0);
       setDiagAnswers([]);
+    setDiagConfidence([]);
       setBeforeScore(null);
       setWrongTags([]);
       setWeakest("");
@@ -421,6 +438,7 @@ export default function Page() {
       setProof([]);
       setProofIndex(0);
       setProofAnswers([]);
+    setProofConfidence([]);
       setAfterScore(null);
       setTutorLoading(false);
       setTutorError(null);
@@ -538,10 +556,20 @@ export default function Page() {
 
   // ---- diagnostic answers ---------------------------------------------
   const answerDiagnostic = useCallback(
-    (choice: number) => {
+    (choice: number, confidence: Confidence = "sure") => {
       if (beforeScore !== null) return;
+      const index = diagAnswers.length;
+      const current = diagnostic[index];
       const answers = [...diagAnswers, choice];
       setDiagAnswers(answers);
+      setDiagConfidence([
+        ...diagConfidence,
+        {
+          questionId: current?.id ?? index,
+          isCorrect: choice >= 0 && current ? choice === current.correct : false,
+          confidence,
+        },
+      ]);
 
       if (answers.length >= diagnostic.length) {
         const score = diagnostic.reduce(
@@ -580,7 +608,7 @@ export default function Page() {
         setDiagIndex((i) => i + 1);
       }
     },
-    [beforeScore, diagAnswers, diagnostic, moveTo]
+    [beforeScore, diagAnswers, diagConfidence, diagnostic, moveTo]
   );
 
   // Skipping records -1: unanswered, zero points, no false misconception tag.
@@ -705,6 +733,7 @@ export default function Page() {
     if (afterScore !== null) {
       // Coming back after results: rerun the same retest from Q1.
       setProofAnswers([]);
+    setProofConfidence([]);
       setProofIndex(0);
       setAfterScore(null);
       moveTo("proof");
@@ -749,10 +778,20 @@ export default function Page() {
   }, [afterScore, proof.length, usedPresetId, config, diagnostic, moveTo]);
 
   const answerProof = useCallback(
-    (choice: number) => {
+    (choice: number, confidence: Confidence = "sure") => {
       if (afterScore !== null) return;
+      const index = proofAnswers.length;
+      const current = proof[index];
       const answers = [...proofAnswers, choice];
       setProofAnswers(answers);
+      setProofConfidence([
+        ...proofConfidence,
+        {
+          questionId: current?.id ?? index,
+          isCorrect: choice >= 0 && current ? choice === current.correct : false,
+          confidence,
+        },
+      ]);
 
       if (answers.length >= proof.length) {
         const score = proof.reduce(
@@ -765,7 +804,7 @@ export default function Page() {
         setProofIndex((i) => i + 1);
       }
     },
-    [afterScore, proofAnswers, proof, moveTo]
+    [afterScore, proofAnswers, proofConfidence, proof, moveTo]
   );
 
   const skipProof = useCallback(() => answerProof(-1), [answerProof]);
@@ -910,6 +949,7 @@ export default function Page() {
           diagAnswers={diagAnswers}
           proof={proof}
           proofAnswers={proofAnswers}
+          proofConfidence={proofConfidence}
           onRestart={reset}
           onReplay={replay}
         />

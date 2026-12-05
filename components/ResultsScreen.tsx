@@ -1,7 +1,9 @@
 "use client";
 
-import type { Question, StudyConfig } from "@/lib/types";
+import { useRef, useState } from "react";
+import type { ConfidenceEntry, Question, StudyConfig } from "@/lib/types";
 import { configSubtitle, configTitle } from "@/lib/types";
+import { OverconfidenceMap } from "./Confidence";
 
 const LETTERS = ["A", "B", "C", "D"];
 
@@ -16,6 +18,7 @@ type Props = {
   diagAnswers: number[];
   proof: Question[];
   proofAnswers: number[];
+  proofConfidence: ConfidenceEntry[];
   onRestart: () => void;
   onReplay: () => void;
 };
@@ -31,6 +34,7 @@ export function ResultsScreen({
   diagAnswers,
   proof,
   proofAnswers,
+  proofConfidence,
   onRestart,
   onReplay,
 }: Props) {
@@ -39,6 +43,37 @@ export function ResultsScreen({
   const same = delta === 0;
   const hasSolutions =
     proof.some((q) => q.solution) || diagnostic.some((q) => q.solution);
+
+  const proofReviewRef = useRef<HTMLDetailsElement>(null);
+  const [hiddenOnly, setHiddenOnly] = useState(false);
+
+  const confidenceByQuestion = new Map(
+    proofConfidence.map((entry) => [entry.questionId, entry])
+  );
+  const calibration: ConfidenceEntry[] = proof.map((q, i) => {
+    const recorded = confidenceByQuestion.get(q.id) ?? proofConfidence[i];
+    return (
+      recorded ?? {
+        questionId: q.id,
+        isCorrect: proofAnswers[i] === q.correct,
+        confidence: "sure",
+      }
+    );
+  });
+  const hiddenIndexes = calibration
+    .map((entry, i) =>
+      entry.confidence === "sure" && !entry.isCorrect ? i : -1
+    )
+    .filter((i) => i >= 0);
+
+  const reviewHidden = () => {
+    setHiddenOnly(true);
+    const el = proofReviewRef.current;
+    if (el) el.open = true;
+    requestAnimationFrame(() => {
+      el?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
 
   const checklist = diagnostic.map((q, i) => {
     const concept =
@@ -100,6 +135,14 @@ export function ResultsScreen({
 
   return (
     <div className="animate-fade-up space-y-4">
+      {proof.length > 0 && (
+        <OverconfidenceMap
+          entries={calibration}
+          total={proof.length}
+          onReviewHidden={reviewHidden}
+        />
+      )}
+
       <div className="card overflow-hidden">
         <div className="bg-gradient-to-br from-brand-600 to-brand-800 px-6 py-6 text-white">
           <p className="text-xs font-semibold uppercase tracking-widest text-white/70">
@@ -230,15 +273,24 @@ export function ResultsScreen({
       </div>
 
       {proof.length > 0 && (
-        <details className="card group p-4 sm:p-5">
+        <details
+          ref={proofReviewRef}
+          id="proof-review"
+          className="card group p-4 sm:p-5"
+        >
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3">
             <span>
               <span className="block text-sm font-bold text-ink">
                 📝 Proof question review
               </span>
               <span className="block text-xs text-slate-500">
-                Your answers, correct answers
-                {hasSolutions ? " and step-by-step solutions" : ""}.
+                {hiddenOnly
+                  ? `${hiddenIndexes.length} hidden misconception${
+                      hiddenIndexes.length === 1 ? "" : "s"
+                    } highlighted.`
+                  : `Your answers, correct answers${
+                      hasSolutions ? " and step-by-step solutions" : ""
+                    }.`}
               </span>
             </span>
             <span className="text-xs text-slate-400 transition-transform group-open:rotate-180">
@@ -246,11 +298,32 @@ export function ResultsScreen({
             </span>
           </summary>
           <div className="mt-4 space-y-4">
-            <ReviewList
-              questions={proof}
-              answers={proofAnswers}
-              showSolution
-            />
+            {hiddenOnly && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-rose-50 px-3 py-2 text-[11px] text-rose-700 ring-1 ring-rose-200">
+                <span className="font-semibold">
+                  Showing hidden misconceptions only
+                </span>
+                <button
+                  onClick={() => setHiddenOnly(false)}
+                  className="rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-rose-700 ring-1 ring-rose-200 transition hover:bg-rose-100"
+                >
+                  Show all proof questions →
+                </button>
+              </div>
+            )}
+            {hiddenOnly && hiddenIndexes.length === 0 ? (
+              <p className="rounded-xl bg-mint-500/10 px-3 py-3 text-center text-xs font-medium text-mint-600 ring-1 ring-mint-500/30">
+                No hidden misconceptions in this run.
+              </p>
+            ) : (
+              <ReviewList
+                questions={proof}
+                answers={proofAnswers}
+                showSolution
+                onlyIndexes={hiddenOnly ? hiddenIndexes : undefined}
+                confidence={calibration}
+              />
+            )}
           </div>
         </details>
       )}
@@ -287,25 +360,44 @@ function ReviewList({
   questions,
   answers,
   showSolution,
+  onlyIndexes,
+  confidence,
 }: {
   questions: Question[];
   answers: number[];
   showSolution?: boolean;
+  onlyIndexes?: number[];
+  confidence?: ConfidenceEntry[];
 }) {
   return (
     <div className="space-y-3">
       {questions.map((q, i) => {
+        if (onlyIndexes && !onlyIndexes.includes(i)) return null;
         const chosen = answers[i];
         const answered = typeof chosen === "number" && chosen >= 0;
         const correct = answered && chosen === q.correct;
+        const record = confidence?.[i];
         return (
           <div
             key={i}
             className="rounded-2xl bg-slate-50 p-3.5 ring-1 ring-black/5"
           >
-            <p className="text-sm font-semibold leading-snug text-ink">
-              {i + 1}. {q.question}
-            </p>
+            <div className="flex items-start justify-between gap-2">
+              <p className="min-w-0 text-sm font-semibold leading-snug text-ink">
+                {i + 1}. {q.question}
+              </p>
+              {record && (
+                <span
+                  className={`shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold ring-1 ${
+                    record.confidence === "sure"
+                      ? "bg-mint-500/10 text-mint-600 ring-mint-500/30"
+                      : "bg-amber-50 text-amber-700 ring-amber-200"
+                  }`}
+                >
+                  {record.confidence === "sure" ? "✓ Sure" : "🤔 Guess"}
+                </span>
+              )}
+            </div>
 
             <div className="mt-2 space-y-1 text-xs">
               <p

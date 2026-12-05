@@ -1,7 +1,9 @@
 "use client";
 
-import type { Question, StudyConfig } from "@/lib/types";
+import { useEffect, useState } from "react";
+import type { Confidence, Question, StudyConfig } from "@/lib/types";
 import { configTitle } from "@/lib/types";
+import { ConfidencePills } from "./Confidence";
 import { ErrorBox, LoadingCard } from "./ui";
 
 const LETTERS = ["A", "B", "C", "D"];
@@ -12,7 +14,7 @@ type Props = {
   index: number;
   loading: boolean;
   error: string | null;
-  onAnswer: (choice: number) => void;
+  onAnswer: (choice: number, confidence: Confidence) => void;
   onSkip: () => void;
   onRetry: () => void;
 };
@@ -27,6 +29,12 @@ export function ProofScreen({
   onSkip,
   onRetry,
 }: Props) {
+  const [selected, setSelected] = useState<number | null>(null);
+
+  useEffect(() => {
+    setSelected(null);
+  }, [index, questions[index]?.id]);
+
   if (loading && questions.length === 0) {
     return (
       <LoadingCard
@@ -67,9 +75,10 @@ export function ProofScreen({
           {q.options.map((opt, i) => (
             <button
               key={i}
-              onClick={() => onAnswer(i)}
-              className="option"
+              onClick={() => setSelected(i)}
+              className={`option ${selected === i ? "option-selected" : ""}`}
               disabled={loading}
+              aria-pressed={selected === i}
             >
               <span className="option-letter">{LETTERS[i]}</span>
               <span className="flex-1">{opt}</span>
@@ -77,13 +86,24 @@ export function ProofScreen({
           ))}
         </div>
 
-        <div className="mt-3 flex justify-end">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          {selected !== null ? (
+            <ConfidencePills
+              onPick={(confidence) => onAnswer(selected, confidence)}
+              disabled={loading}
+            />
+          ) : (
+            <span className="text-[11px] text-slate-400">
+              Pick an option, then say how sure you are.
+            </span>
+          )}
           <button
             onClick={onSkip}
             disabled={loading}
-            className="min-h-[44px] rounded-full border border-slate-200 bg-slate-100 px-4 py-2 text-[13px] font-semibold text-slate-600 transition hover:bg-slate-200 disabled:opacity-60 sm:min-h-0 sm:px-3.5 sm:py-1.5 sm:text-xs"
+            aria-label="Skip this question"
+            className="min-h-[36px] rounded-full border border-slate-200 bg-slate-100 px-3 py-1.5 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-200 disabled:opacity-60"
           >
-            Skip this question →
+            Skip →
           </button>
         </div>
       </div>

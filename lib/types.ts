@@ -36,6 +36,16 @@ export type Question = {
   examTip?: string;
 };
 
+/** Metacognitive calibration: how sure the learner felt when answering. */
+export type Confidence = "sure" | "guess";
+
+/** One confidence record per quiz question, used by the Overconfidence Map. */
+export type ConfidenceEntry = {
+  questionId: number;
+  isCorrect: boolean;
+  confidence: Confidence;
+};
+
 // ---------------------------------------------------------------------------
 // Learn & Explain (step 2 of the loop)
 // ---------------------------------------------------------------------------
