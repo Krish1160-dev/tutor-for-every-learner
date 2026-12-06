@@ -7,6 +7,7 @@ import {
   STANDARDS,
   defaultSubjectFor,
   isJee,
+  isNeet,
   subjectsFor,
   type Language,
   type Preset,
@@ -15,7 +16,8 @@ import {
   type Subject,
 } from "@/lib/types";
 import { ChapterBrowser } from "./ChapterBrowser";
-import { PyqHub } from "./PyqHub";
+import { JeeHub } from "./JeeHub";
+import { NeetHub } from "./NeetHub";
 import { ErrorBox, Spinner } from "./ui";
 
 type Props = {
@@ -34,6 +36,7 @@ export function StudyHub({ defaultConfig, loading, error, onStart }: Props) {
   const subjects = subjectsFor(standard);
   const activeSubject = subjects.includes(subject) ? subject : subjects[0];
   const jee = isJee(standard);
+  const neet = isNeet(standard);
   const topicReady = topic.trim().length > 1 && !loading;
 
   // The class row scrolls sideways on phones. Keep the selected chip in view so
@@ -63,7 +66,7 @@ export function StudyHub({ defaultConfig, loading, error, onStart }: Props) {
       <section className="text-center">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-semibold text-brand-700 ring-1 ring-brand-100">
           <span className="h-1.5 w-1.5 rounded-full bg-mint-500" />
-          Class 6–12 NCERT · JEE Main PYQs
+          Class 6–12 NCERT · JEE Main · NEET UG
         </span>
         <h1 className="mt-4 text-balance text-3xl font-extrabold leading-tight tracking-tight text-ink sm:text-4xl">
           Find your exact gap.
@@ -126,7 +129,11 @@ export function StudyHub({ defaultConfig, loading, error, onStart }: Props) {
                   standard === s ? "chip-active" : "chip-idle"
                 }`}
               >
-                {s === "JEE Aspirant" ? "🎯 JEE" : s.replace("Class ", "Class ")}
+                {s === "JEE Aspirant"
+                  ? "🎯 JEE"
+                  : s === "NEET Aspirant"
+                  ? "🩺 NEET"
+                  : s.replace("Class ", "Class ")}
               </button>
             ))}
           </div>
@@ -174,8 +181,10 @@ export function StudyHub({ defaultConfig, loading, error, onStart }: Props) {
       </section>
 
       <section className="card p-4 sm:p-5">
-        {jee ? (
-          <PyqHub language={language} busy={loading} onStart={onStart} />
+        {neet ? (
+          <NeetHub language={language} busy={loading} onStart={onStart} />
+        ) : jee ? (
+          <JeeHub language={language} busy={loading} onStart={onStart} />
         ) : (
           <ChapterBrowser
             key={`${standard}-${activeSubject}-${language}`}
@@ -208,8 +217,10 @@ export function StudyHub({ defaultConfig, loading, error, onStart }: Props) {
             maxLength={80}
           />
           <p className="mt-1.5 text-xs text-slate-400">
-            {jee
-              ? "JEE-level questions"
+            {neet
+              ? "NEET-level questions · NCERT scope"
+              : jee
+              ? "JEE Main pattern · NCERT scope"
               : `${standard} ${activeSubject} · NCERT scope`}{" "}
             · {language}
           </p>

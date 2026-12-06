@@ -6,7 +6,8 @@ export type Standard =
   | "Class 10"
   | "Class 11"
   | "Class 12"
-  | "JEE Aspirant";
+  | "JEE Aspirant"
+  | "NEET Aspirant";
 
 export type Subject =
   | "Science"
@@ -14,6 +15,8 @@ export type Subject =
   | "Chemistry"
   | "Maths"
   | "Biology"
+  | "Botany"
+  | "Zoology"
   | "Social Science"
   | "English";
 
@@ -173,6 +176,36 @@ export type PyqPaper = PyqSelection & {
   questionCount: number;
 };
 
+export type NeetMode = "pyq" | "ncert" | "shuffle" | "mock";
+
+/** How a NEET run was launched from the NEET hub. */
+export type NeetSelection = {
+  mode: NeetMode;
+  /** Subjects to draw questions from. Shuffle/mock use all four. */
+  subjects: Subject[];
+  year?: number;
+  /** Timed mini-mock size (15 or 30). */
+  questionCount?: number;
+  /** Timed mini-mock duration in minutes. */
+  minutes?: number;
+};
+
+export type JeeMode = "pyq" | "ncert" | "shuffle" | "mock";
+
+/** How a JEE Main run was launched from the JEE hub. */
+export type JeeSelection = {
+  mode: JeeMode;
+  /** Subjects to draw questions from. Shuffle/mock use all three. */
+  subjects: Subject[];
+  year?: number;
+  session?: string;
+  shift?: number;
+  /** Timed mini-mock size (15 or 25). */
+  questionCount?: number;
+  /** Timed mini-mock duration in minutes. */
+  minutes?: number;
+};
+
 /** Everything the diagnostic → tutor → proof loop needs to know. */
 export type StudyConfig = {
   standard: Standard;
@@ -183,6 +216,8 @@ export type StudyConfig = {
   chapter?: string;
   chapterNumber?: number;
   pyq?: PyqSelection;
+  neet?: NeetSelection;
+  jee?: JeeSelection;
 };
 
 /** Bundled quick-demo presets (hand-verified question banks + lessons). */
@@ -206,11 +241,19 @@ export const STANDARDS: Standard[] = [
   "Class 11",
   "Class 12",
   "JEE Aspirant",
+  "NEET Aspirant",
 ];
 
 export const LANGUAGES: Language[] = ["English", "Hindi", "Tamil", "Telugu"];
 
 export const JEE_SUBJECTS: Subject[] = ["Physics", "Chemistry", "Maths"];
+
+export const NEET_SUBJECTS: Subject[] = [
+  "Physics",
+  "Chemistry",
+  "Botany",
+  "Zoology",
+];
 
 export const SUBJECTS_BY_STANDARD: Record<Standard, Subject[]> = {
   "Class 6": ["Science", "Maths", "Social Science", "English"],
@@ -221,6 +264,7 @@ export const SUBJECTS_BY_STANDARD: Record<Standard, Subject[]> = {
   "Class 11": ["Physics", "Chemistry", "Maths", "Biology", "English"],
   "Class 12": ["Physics", "Chemistry", "Maths", "Biology", "English"],
   "JEE Aspirant": JEE_SUBJECTS,
+  "NEET Aspirant": NEET_SUBJECTS,
 };
 
 export function subjectsFor(standard: Standard): Subject[] {
@@ -235,11 +279,19 @@ export function isJee(standard: Standard): boolean {
   return standard === "JEE Aspirant";
 }
 
+export function isNeet(standard: Standard): boolean {
+  return standard === "NEET Aspirant";
+}
+
 /** Human-readable level used in AI prompts. */
 export function levelForStandard(standard: Standard): string {
-  return isJee(standard)
-    ? "JEE Aspirant (Class 11–12 level, JEE Main pattern)"
-    : `${standard} (NCERT syllabus)`;
+  if (isJee(standard)) {
+    return "JEE Aspirant (Class 11–12 level, JEE Main pattern)";
+  }
+  if (isNeet(standard)) {
+    return "NEET-UG Aspirant (Class 11–12 NCERT level, NTA NEET-UG pattern)";
+  }
+  return `${standard} (NCERT syllabus)`;
 }
 
 export function isStandard(value: unknown): value is Standard {
@@ -260,6 +312,8 @@ const SUBJECT_NAMES: Subject[] = [
   "Chemistry",
   "Maths",
   "Biology",
+  "Botany",
+  "Zoology",
   "Social Science",
   "English",
 ];
@@ -271,6 +325,27 @@ export function isSubject(value: unknown): value is Subject {
 }
 
 export function configTitle(c: StudyConfig): string {
+  if (c.neet) {
+    if (c.neet.mode === "mock") {
+      return `NEET Mini-Mock · ${c.neet.questionCount ?? 15} Qs`;
+    }
+    if (c.neet.mode === "shuffle") return "NEET UG · Mixed High-Yield";
+    if (c.neet.mode === "pyq") {
+      return `NEET UG ${c.neet.year ?? ""} · ${c.subject}`.trim();
+    }
+  }
+  if (c.jee) {
+    if (c.jee.mode === "mock") {
+      return `JEE Main Mini-Mock · ${c.jee.questionCount ?? 15} Qs`;
+    }
+    if (c.jee.mode === "shuffle") return "JEE Main · Mixed High-Yield";
+    if (c.jee.mode === "pyq") {
+      const session = c.jee.session ? ` ${c.jee.session}` : "";
+      const shift =
+        typeof c.jee.shift === "number" ? ` Shift ${c.jee.shift}` : "";
+      return `JEE Main ${c.jee.year ?? ""}${session}${shift} · ${c.subject}`.trim();
+    }
+  }
   if (c.pyq) {
     return `${c.pyq.subject} · JEE Main ${c.pyq.year} ${c.pyq.session} Shift ${c.pyq.shift}`;
   }
@@ -278,6 +353,44 @@ export function configTitle(c: StudyConfig): string {
 }
 
 export function configSubtitle(c: StudyConfig): string {
+  if (c.neet) {
+    if (c.neet.mode === "mock") {
+      return `Timed mini-mock · ${c.neet.minutes ?? 15} min · ${c.language}`;
+    }
+    if (c.neet.mode === "shuffle") {
+      return `NEET Aspirant · Physics + Chemistry + Botany + Zoology · ${c.language}`;
+    }
+    if (c.neet.mode === "pyq") {
+      return `NEET PYQ set · ${c.language}`;
+    }
+    if (c.chapter) {
+      const num =
+        typeof c.chapterNumber === "number"
+          ? ` · Ch ${String(c.chapterNumber).padStart(2, "0")}`
+          : "";
+      return `NEET Aspirant · ${c.subject}${num} · ${c.language}`;
+    }
+    return `NEET Aspirant · ${c.subject} · ${c.language}`;
+  }
+  if (c.jee) {
+    if (c.jee.mode === "mock") {
+      return `Timed mini-mock · ${c.jee.minutes ?? 30} min · ${c.language}`;
+    }
+    if (c.jee.mode === "shuffle") {
+      return `JEE Aspirant · Physics + Chemistry + Mathematics · ${c.language}`;
+    }
+    if (c.jee.mode === "pyq") {
+      return `JEE Main PYQ set · ${c.language}`;
+    }
+    if (c.chapter) {
+      const num =
+        typeof c.chapterNumber === "number"
+          ? ` · Ch ${String(c.chapterNumber).padStart(2, "0")}`
+          : "";
+      return `JEE Aspirant · ${c.subject}${num} · ${c.language}`;
+    }
+    return `JEE Aspirant · ${c.subject} · ${c.language}`;
+  }
   if (c.pyq) return `PYQ set · ${c.language}`;
   if (c.chapter) {
     const num =
@@ -300,6 +413,8 @@ export function apiConfig(c: StudyConfig) {
     chapterNumber: c.chapterNumber,
     level: levelForStandard(c.standard),
     pyq: Boolean(c.pyq),
+    neet: c.neet,
+    jee: c.jee,
   };
 }
 
@@ -331,6 +446,9 @@ export function normalizeConfig(raw: unknown): StudyConfig {
       ? (o.pyq as PyqSelection)
       : undefined;
 
+  const neet = normalizeNeet(o.neet);
+  const jee = normalizeJee(o.jee);
+
   return {
     standard,
     subject,
@@ -340,5 +458,88 @@ export function normalizeConfig(raw: unknown): StudyConfig {
     chapterNumber:
       typeof o.chapterNumber === "number" ? o.chapterNumber : undefined,
     pyq,
+    neet,
+    jee,
+  };
+}
+
+function normalizeNeet(raw: unknown): NeetSelection | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const o = raw as Record<string, unknown>;
+
+  const mode = o.mode;
+  if (
+    mode !== "pyq" &&
+    mode !== "ncert" &&
+    mode !== "shuffle" &&
+    mode !== "mock"
+  ) {
+    return undefined;
+  }
+
+  const rawSubjects = Array.isArray(o.subjects) ? o.subjects : [];
+  const subjects = rawSubjects
+    .filter(isSubject)
+    .filter((s): s is Subject => NEET_SUBJECTS.includes(s));
+  const safeSubjects = subjects.length > 0 ? subjects : [...NEET_SUBJECTS];
+
+  return {
+    mode,
+    subjects: safeSubjects,
+    year:
+      typeof o.year === "number" && Number.isFinite(o.year)
+        ? o.year
+        : undefined,
+    questionCount:
+      typeof o.questionCount === "number" && Number.isFinite(o.questionCount)
+        ? o.questionCount
+        : undefined,
+    minutes:
+      typeof o.minutes === "number" && Number.isFinite(o.minutes)
+        ? o.minutes
+        : undefined,
+  };
+}
+
+function normalizeJee(raw: unknown): JeeSelection | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const o = raw as Record<string, unknown>;
+
+  const mode = o.mode;
+  if (
+    mode !== "pyq" &&
+    mode !== "ncert" &&
+    mode !== "shuffle" &&
+    mode !== "mock"
+  ) {
+    return undefined;
+  }
+
+  const rawSubjects = Array.isArray(o.subjects) ? o.subjects : [];
+  const subjects = rawSubjects
+    .filter(isSubject)
+    .filter((s): s is Subject => JEE_SUBJECTS.includes(s));
+  const safeSubjects = subjects.length > 0 ? subjects : [...JEE_SUBJECTS];
+
+  return {
+    mode,
+    subjects: safeSubjects,
+    year:
+      typeof o.year === "number" && Number.isFinite(o.year)
+        ? o.year
+        : undefined,
+    session: typeof o.session === "string" ? o.session : undefined,
+    shift:
+      typeof o.shift === "number" && Number.isFinite(o.shift)
+        ? o.shift
+        : undefined,
+    questionCount:
+      typeof o.questionCount === "number" && Number.isFinite(o.questionCount)
+        ? o.questionCount
+        : undefined,
+    minutes:
+      typeof o.minutes === "number" && Number.isFinite(o.minutes)
+        ? o.minutes
+        : undefined,
   };
 }

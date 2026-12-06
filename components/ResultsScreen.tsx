@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import type { ConfidenceEntry, Question, StudyConfig } from "@/lib/types";
 import { configSubtitle, configTitle } from "@/lib/types";
+import { ntaBreakdown, ntaMarks, ntaMaxMarks } from "@/lib/neet";
 import { OverconfidenceMap } from "./Confidence";
 
 const LETTERS = ["A", "B", "C", "D"];
@@ -38,9 +39,17 @@ export function ResultsScreen({
   onRestart,
   onReplay,
 }: Props) {
-  const delta = afterScore - beforeScore;
-  const improved = delta > 0;
-  const same = delta === 0;
+  const nta =
+    config.neet?.mode === "mock" || config.jee?.mode === "mock";
+  const beforeMarks = nta ? ntaMarks(diagAnswers, diagnostic) : beforeScore;
+  const afterMarks = nta ? ntaMarks(proofAnswers, proof) : afterScore;
+  const beforeMax = nta ? ntaMaxMarks(diagnostic.length) : total;
+  const afterMax = nta ? ntaMaxMarks(proof.length) : total;
+  const mockBreakdown = nta ? ntaBreakdown(diagAnswers, diagnostic) : null;
+  const scoredDelta = afterMarks - beforeMarks;
+  const improved = scoredDelta > 0;
+  const same = scoredDelta === 0;
+  const scoreUnit = nta ? "marks" : "correct";
   const hasSolutions =
     proof.some((q) => q.solution) || diagnostic.some((q) => q.solution);
 
@@ -159,8 +168,8 @@ export function ResultsScreen({
                 Before
               </p>
               <p className="text-5xl font-extrabold">
-                {beforeScore}
-                <span className="text-xl text-white/50">/{total}</span>
+                {beforeMarks}
+                <span className="text-xl text-white/50">/{beforeMax}</span>
               </p>
             </div>
             <div className="pb-3 text-2xl text-white/50">→</div>
@@ -169,25 +178,62 @@ export function ResultsScreen({
                 After
               </p>
               <p className="text-5xl font-extrabold text-mint-300">
-                {afterScore}
-                <span className="text-xl text-white/50">/{total}</span>
+                {afterMarks}
+                <span className="text-xl text-white/50">/{afterMax}</span>
               </p>
             </div>
           </div>
 
           <p className="mt-4 text-center text-sm font-semibold">
             {improved
-              ? `+${delta} correct — real improvement.`
+              ? `+${scoredDelta} ${scoreUnit} — real improvement.`
               : same
               ? "No change this time — that's honest data."
-              : `${Math.abs(delta)} fewer correct this time — honest data. Review the breakdown and run it again.`}
+              : `${Math.abs(
+                  scoredDelta
+                )} fewer ${scoreUnit} this time — honest data. Review the breakdown and run it again.`}
           </p>
+          {nta && (
+            <p className="mt-1 text-center text-[10px] font-semibold text-white/60">
+              NTA marking · +4 correct · −1 wrong · 0 unattempted
+            </p>
+          )}
         </div>
 
         <div className="space-y-4 p-5 sm:p-6">
+          {nta && mockBreakdown && (
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                Mock score card
+              </p>
+              <div className="mt-2 grid grid-cols-3 gap-2">
+                <ScoreStat
+                  value={mockBreakdown.correct}
+                  label="Correct"
+                  className="bg-mint-500/10 text-mint-700 ring-mint-500/30"
+                />
+                <ScoreStat
+                  value={mockBreakdown.wrong}
+                  label="Wrong"
+                  className="bg-rose-50 text-rose-700 ring-rose-200"
+                />
+                <ScoreStat
+                  value={mockBreakdown.skipped}
+                  label="Skipped"
+                  className="bg-slate-100 text-slate-600 ring-slate-200"
+                />
+              </div>
+              <p className="mt-1.5 text-[10px] text-slate-400">
+                Timed mock: {beforeMarks}/{beforeMax} marks ·{" "}
+                {mockBreakdown.correct * 4 - mockBreakdown.wrong} from +4/−1
+                scoring
+              </p>
+            </div>
+          )}
+
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-              Concepts mastered · Q1–Q5
+              Concepts mastered · Q1–Q{diagnostic.length}
             </p>
             <ul className="mt-2 space-y-1.5">
               {checklist.map((row, i) => (
@@ -266,7 +312,13 @@ export function ResultsScreen({
               Run it again
             </button>
             <button onClick={onRestart} className="btn-ghost">
-              {config.pyq ? "Choose another paper" : "Choose another chapter"}
+              {config.neet
+                ? "Choose another NEET set"
+                : config.jee
+                ? "Choose another JEE set"
+                : config.pyq
+                ? "Choose another paper"
+                : "Choose another chapter"}
             </button>
           </div>
         </div>
@@ -352,6 +404,25 @@ export function ResultsScreen({
           </div>
         </details>
       )}
+    </div>
+  );
+}
+
+function ScoreStat({
+  value,
+  label,
+  className,
+}: {
+  value: number;
+  label: string;
+  className: string;
+}) {
+  return (
+    <div className={`rounded-xl px-2.5 py-2 text-center ring-1 ${className}`}>
+      <p className="text-lg font-extrabold leading-none">{value}</p>
+      <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide opacity-70">
+        {label}
+      </p>
     </div>
   );
 }

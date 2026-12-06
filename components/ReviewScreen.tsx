@@ -189,7 +189,7 @@ export function ReviewScreen({
                 onClick={() => setTutorOpen(false)}
                 className="flex min-h-[44px] items-center gap-2 rounded-full px-3 text-xs font-bold text-slate-600 ring-1 ring-slate-200 transition hover:bg-slate-50"
               >
-                ← Back to all 5 questions
+                ← Back to all {total} questions
               </button>
             </div>
             <div className="flex-1 overflow-y-auto overscroll-contain p-4">

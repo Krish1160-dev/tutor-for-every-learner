@@ -38,7 +38,7 @@ export function ProofScreen({
   if (loading && questions.length === 0) {
     return (
       <LoadingCard
-        label={`Building 5 new questions on ${configTitle(config)}…`}
+        label={`Building retest questions on ${configTitle(config)}…`}
       />
     );
   }

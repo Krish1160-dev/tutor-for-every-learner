@@ -24,6 +24,8 @@ export function subjectFromSlug(slug: string): Subject | null {
     "Chemistry",
     "Maths",
     "Biology",
+    "Botany",
+    "Zoology",
     "Social Science",
     "English",
   ];

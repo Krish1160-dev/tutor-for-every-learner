@@ -11,8 +11,10 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => null);
     const ctx = parseContext(body);
     const pyq = Boolean(body?.pyq);
+    const neet = Boolean(body?.neet);
+    const jee = Boolean(body?.jee);
 
-    const base = lessonPrompt({ ...ctx, pyq });
+    const base = lessonPrompt({ ...ctx, pyq, neet, jee });
 
     try {
       const raw = await generateJSON<unknown>(base);

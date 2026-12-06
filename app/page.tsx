@@ -6,6 +6,7 @@ import { Shell } from "@/components/Shell";
 import { StudyHub } from "@/components/StudyHub";
 import { LearnScreen } from "@/components/LearnScreen";
 import { DiagnosticScreen } from "@/components/DiagnosticScreen";
+import { MockExamScreen } from "@/components/MockExamScreen";
 import { ReviewScreen } from "@/components/ReviewScreen";
 import { ProofScreen } from "@/components/ProofScreen";
 import { ResultsScreen } from "@/components/ResultsScreen";
@@ -15,7 +16,9 @@ import { chapterHref } from "@/lib/slug";
 import { saveDiagnosticScore } from "@/lib/supabase/scores";
 import {
   apiConfig,
+  isJee,
   isLanguage,
+  isNeet,
   isStandard,
   isSubject,
   normalizeConfig,
@@ -72,6 +75,7 @@ export default function Page() {
   const [afterScore, setAfterScore] = useState<number | null>(null);
   const [usedPresetId, setUsedPresetId] = useState<string | null>(null);
   const [entry, setEntry] = useState<"hub" | "chapter">("hub");
+  const [mockDeadline, setMockDeadline] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tutorLoading, setTutorLoading] = useState(false);
@@ -136,6 +140,9 @@ export default function Page() {
             typeof s.usedPresetId === "string" ? s.usedPresetId : null
           );
           setEntry(s.entry === "chapter" ? "chapter" : "hub");
+          setMockDeadline(
+            typeof s.mockDeadline === "number" ? s.mockDeadline : null
+          );
 
           const hasDiag =
             Array.isArray(s.diagnostic) && s.diagnostic.length > 0;
@@ -251,6 +258,7 @@ export default function Page() {
           afterScore,
           usedPresetId,
           entry,
+          mockDeadline,
         })
       );
     } catch {
@@ -281,6 +289,7 @@ export default function Page() {
     afterScore,
     usedPresetId,
     entry,
+    mockDeadline,
   ]);
 
   const reset = useCallback(() => {
@@ -311,6 +320,7 @@ export default function Page() {
     setAfterScore(null);
     setUsedPresetId(null);
     setEntry("hub");
+    setMockDeadline(null);
     setLoading(false);
     setError(null);
     setTutorLoading(false);
@@ -443,6 +453,7 @@ export default function Page() {
       setTutorLoading(false);
       setTutorError(null);
       setUsedPresetId(preset?.id ?? null);
+      setMockDeadline(null);
 
       moveTo("learn");
 
@@ -468,9 +479,39 @@ export default function Page() {
 
     moveTo("diagnostic");
     setLoading(true);
+    setMockDeadline(null);
 
     try {
-      const data = config.pyq
+      const neetMode =
+        config.neet?.mode ?? (isNeet(config.standard) ? "ncert" : undefined);
+      const jeeMode =
+        config.jee?.mode ?? (isJee(config.standard) ? "ncert" : undefined);
+
+      const data = neetMode
+        ? await postJSON<{ questions: Question[] }>("/api/neet", {
+            mode: neetMode,
+            subjects: config.neet?.subjects ?? [config.subject],
+            year: config.neet?.year,
+            questionCount: config.neet?.questionCount,
+            language: config.language,
+            chapter: config.chapter,
+            chapterNumber: config.chapterNumber,
+            topic: config.topic,
+          })
+        : jeeMode
+        ? await postJSON<{ questions: Question[] }>("/api/jee", {
+            mode: jeeMode,
+            subjects: config.jee?.subjects ?? [config.subject],
+            year: config.jee?.year,
+            session: config.jee?.session,
+            shift: config.jee?.shift,
+            questionCount: config.jee?.questionCount,
+            language: config.language,
+            chapter: config.chapter,
+            chapterNumber: config.chapterNumber,
+            topic: config.topic,
+          })
+        : config.pyq
         ? await postJSON<{ questions: Question[] }>("/api/pyq", {
             year: config.pyq.year,
             session: config.pyq.session,
@@ -484,6 +525,15 @@ export default function Page() {
 
       if (stageRef.current !== "diagnostic") return;
       setDiagnostic(data.questions);
+      const mockMinutes =
+        config.neet?.mode === "mock"
+          ? config.neet.minutes ?? config.neet.questionCount ?? 15
+          : config.jee?.mode === "mock"
+          ? config.jee.minutes ?? config.jee.questionCount ?? 30
+          : null;
+      setMockDeadline(
+        mockMinutes === null ? null : Date.now() + mockMinutes * 60000
+      );
     } catch (e) {
       if (stageRef.current !== "diagnostic") return;
       setError(
@@ -519,6 +569,12 @@ export default function Page() {
         topic: chapter,
         chapter,
         chapterNumber: Number.isFinite(num) && num > 0 ? num : undefined,
+        neet: isNeet(standard)
+          ? { mode: "ncert", subjects: [subject] }
+          : undefined,
+        jee: isJee(standard)
+          ? { mode: "ncert", subjects: [subject] }
+          : undefined,
       },
       undefined,
       "chapter"
@@ -555,60 +611,69 @@ export default function Page() {
   }, [stage, beforeScore, afterScore, config, diagnostic.length]);
 
   // ---- diagnostic answers ---------------------------------------------
+  const finalizeDiagnostic = useCallback(
+    (answers: number[]) => {
+      const score = diagnostic.reduce(
+        (acc, q, i) => acc + (answers[i] === q.correct ? 1 : 0),
+        0
+      );
+      const tags: string[] = [];
+      diagnostic.forEach((q, i) => {
+        const chosen = answers[i];
+        // -1 means skipped: no points, and no wrong-option misconception.
+        if (typeof chosen !== "number" || chosen < 0) return;
+        if (chosen === q.correct) return;
+        const tag = q.tags[String(chosen)];
+        if (tag) tags.push(tag);
+      });
+      setBeforeScore(score);
+      setWrongTags(tags);
+      const picked = pickWeakest(
+        tags,
+        diagnostic,
+        answers.some((a) => a >= 0)
+      );
+      setWeakest(picked.weakest);
+      setIsStretch(picked.isStretch);
+
+      // A fresh review starts a fresh tutor check.
+      setTutor(null);
+      setTutorAttempt(1);
+      setTutorExplanations([]);
+      setJudge(null);
+      setReply("");
+      setTutorError(null);
+
+      moveTo("review");
+    },
+    [diagnostic, moveTo]
+  );
+
   const answerDiagnostic = useCallback(
     (choice: number, confidence: Confidence = "sure") => {
       if (beforeScore !== null) return;
       const index = diagAnswers.length;
       const current = diagnostic[index];
       const answers = [...diagAnswers, choice];
-      setDiagAnswers(answers);
-      setDiagConfidence([
+      const nextConfidence = [
         ...diagConfidence,
         {
           questionId: current?.id ?? index,
-          isCorrect: choice >= 0 && current ? choice === current.correct : false,
+          isCorrect:
+            choice >= 0 && current ? choice === current.correct : false,
           confidence,
         },
-      ]);
+      ];
+      setDiagAnswers(answers);
+      setDiagConfidence(nextConfidence);
 
       if (answers.length >= diagnostic.length) {
-        const score = diagnostic.reduce(
-          (acc, q, i) => acc + (answers[i] === q.correct ? 1 : 0),
-          0
-        );
-        const tags: string[] = [];
-        diagnostic.forEach((q, i) => {
-          const chosen = answers[i];
-          // -1 means skipped: no points, and no wrong-option misconception.
-          if (typeof chosen !== "number" || chosen < 0) return;
-          if (chosen === q.correct) return;
-          const tag = q.tags[String(chosen)];
-          if (tag) tags.push(tag);
-        });
-        setBeforeScore(score);
-        setWrongTags(tags);
-        const picked = pickWeakest(
-          tags,
-          diagnostic,
-          answers.some((a) => a >= 0)
-        );
-        setWeakest(picked.weakest);
-        setIsStretch(picked.isStretch);
-
-        // A fresh review starts a fresh tutor check.
-        setTutor(null);
-        setTutorAttempt(1);
-        setTutorExplanations([]);
-        setJudge(null);
-        setReply("");
-        setTutorError(null);
-
-        moveTo("review");
+        finalizeDiagnostic(answers);
       } else {
         setDiagIndex((i) => i + 1);
       }
     },
-    [beforeScore, diagAnswers, diagConfidence, diagnostic, moveTo]
+    [beforeScore, diagAnswers, diagConfidence, diagnostic, finalizeDiagnostic]
   );
 
   // Skipping records -1: unanswered, zero points, no false misconception tag.
@@ -616,6 +681,56 @@ export default function Page() {
     () => answerDiagnostic(-1),
     [answerDiagnostic]
   );
+
+  // Timed NEET mini-mock: when the clock hits zero, every remaining question is
+  // auto-skipped (NTA gives 0 for unattempted) and the review opens.
+  const timeUpDiagnostic = useCallback(() => {
+    if (beforeScore !== null) return;
+    const remaining = diagnostic.length - diagAnswers.length;
+    if (remaining <= 0) return;
+    const answers = [...diagAnswers];
+    const confidence = [...diagConfidence];
+    for (let i = diagAnswers.length; i < diagnostic.length; i++) {
+      const q = diagnostic[i];
+      answers.push(-1);
+      confidence.push({
+        questionId: q.id,
+        isCorrect: false,
+        confidence: "sure",
+      });
+    }
+    setDiagAnswers(answers);
+    setDiagConfidence(confidence);
+    setDiagIndex(diagnostic.length - 1);
+    finalizeDiagnostic(answers);
+  }, [
+    beforeScore,
+    diagnostic,
+    diagAnswers,
+    diagConfidence,
+    finalizeDiagnostic,
+  ]);
+
+  // Exam-style mock: the MockExamScreen collects every answer (with -1 for
+  // skipped) and submits once, early or at 0:00.
+  const submitMock = useCallback(
+    (answers: number[], confidences: Confidence[]) => {
+      if (beforeScore !== null) return;
+      const entries: ConfidenceEntry[] = diagnostic.map((q, i) => ({
+        questionId: q.id,
+        isCorrect: answers[i] === q.correct,
+        confidence: confidences[i] ?? "sure",
+      }));
+      setDiagAnswers(answers);
+      setDiagConfidence(entries);
+      setDiagIndex(Math.max(0, diagnostic.length - 1));
+      finalizeDiagnostic(answers);
+    },
+    [beforeScore, diagnostic, finalizeDiagnostic]
+  );
+
+  const isMock =
+    config.neet?.mode === "mock" || config.jee?.mode === "mock";
 
   // ---- step 4: tutor check (optional, auto-starts with the review) -----
   const loadTutor = useCallback(
@@ -733,7 +848,7 @@ export default function Page() {
     if (afterScore !== null) {
       // Coming back after results: rerun the same retest from Q1.
       setProofAnswers([]);
-    setProofConfidence([]);
+      setProofConfidence([]);
       setProofIndex(0);
       setAfterScore(null);
       moveTo("proof");
@@ -758,6 +873,8 @@ export default function Page() {
     try {
       const data = await postJSON<{ questions: Question[] }>("/api/proof", {
         ...apiConfig(config),
+        neet: Boolean(config.neet) || isNeet(config.standard),
+        jee: Boolean(config.jee) || isJee(config.standard),
         diagnostic: diagnostic.map((q) => ({
           question: q.question,
           explanation: q.explanation,
@@ -889,20 +1006,31 @@ export default function Page() {
         />
       )}
 
-      {stage === "diagnostic" && (
-        <DiagnosticScreen
-          config={config}
-          questions={diagnostic}
-          index={diagIndex}
-          beforeScore={beforeScore}
-          loading={loading}
-          error={error}
-          onAnswer={answerDiagnostic}
-          onSkip={skipDiagnostic}
-          onReview={() => moveTo("review")}
-          onRetry={startDiagnostic}
-        />
-      )}
+      {stage === "diagnostic" &&
+        (isMock && diagnostic.length > 0 && beforeScore === null ? (
+          <MockExamScreen
+            key={`mock-${config.subject}-${diagnostic.length}-${config.topic}`}
+            config={config}
+            questions={diagnostic}
+            deadline={mockDeadline ?? Date.now()}
+            onSubmit={submitMock}
+          />
+        ) : (
+          <DiagnosticScreen
+            config={config}
+            questions={diagnostic}
+            index={diagIndex}
+            beforeScore={beforeScore}
+            loading={loading}
+            error={error}
+            onAnswer={answerDiagnostic}
+            onSkip={skipDiagnostic}
+            onReview={() => moveTo("review")}
+            onRetry={startDiagnostic}
+            mockDeadline={isMock ? mockDeadline : null}
+            onTimeUp={timeUpDiagnostic}
+          />
+        ))}
 
       {stage === "review" && beforeScore !== null && (
         <ReviewScreen

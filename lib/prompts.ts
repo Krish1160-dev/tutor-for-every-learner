@@ -72,8 +72,14 @@ ${QUESTION_SCHEMA}
 
 export function lessonPrompt(args: QuizContext & {
   pyq?: boolean;
+  neet?: boolean;
+  jee?: boolean;
 }): PromptPair {
-  const focus = args.pyq
+  const focus = args.neet
+    ? `This learner is starting NEET-UG practice in ${args.subject}. Teach the highest-yield NCERT concepts, diagrams, exceptions and one-line facts that NTA NEET-UG actually tests in this subject. Stay strictly inside the Class 11–12 NCERT scope. Do not claim to reproduce an actual paper.`
+    : args.jee
+    ? `This learner is starting JEE Main practice in ${args.subject}. Teach the highest-yield concepts, formulas, derivations and conceptual traps that JEE Main actually tests in this subject. Stay strictly inside the Class 11–12 JEE scope. Do not claim to reproduce the actual paper.`
+    : args.pyq
     ? `This learner is starting a JEE Main practice paper in ${args.subject}. Teach the highest-yield concepts and formulas that JEE Main tests in this subject, so the paper feels familiar. Do not claim to reproduce the actual paper.`
     : `Teach the core ideas of this topic/chapter before any test. Stay strictly inside the NCERT scope for this standard and subject.`;
 
@@ -108,8 +114,10 @@ Return JSON only, exactly in this shape:
 export function proofPrompt(args: QuizContext & {
   diagnostic: { question: string; explanation: string }[];
   pyq?: boolean;
+  neet?: boolean;
+  jee?: boolean;
 }): PromptPair {
-  const { diagnostic, pyq } = args;
+  const { diagnostic, pyq, neet, jee } = args;
   const list = diagnostic
     .map(
       (d, i) =>
@@ -133,8 +141,10 @@ For each diagnostic question, write ONE new question that tests the SAME concept
 
 ${QUESTION_RULES}
 - Match the original difficulty.${
-      pyq
-        ? "\n- Keep the JEE Main style: single correct option, exam-style numerical or conceptual questions, Class 11–12 scope."
+      neet
+        ? "\n- Keep the NEET-UG style: NCERT-based single-correct MCQ, Class 11–12 scope, direct line-by-line facts, diagrams and exceptions."
+        : jee || pyq
+        ? "\n- Keep the JEE Main style: single correct option, exam-style numerical or conceptual questions, Class 11–12 scope. Numerical items must be numeric MCQs with four options."
         : ""
     }
 
@@ -456,5 +466,151 @@ Return JSON only, exactly in this shape:
 {"questions":[{"id":1,"question":"...","options":["...","...","...","..."],"correct":0,"tags":{"1":"common error","2":"common error","3":"common error"},"explanation":"...","keyConcept":"...","solution":"Step 1: ...\\nStep 2: ...","examTip":"..."}]}
 
 "correct" is the zero-based index (0-3) of the correct option. Do not tag the correct option.`,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// NEET-UG track: PYQs, NCERT high-yield chapters, shuffle and timed mocks
+// ---------------------------------------------------------------------------
+
+export function neetPrompt(args: {
+  mode: "pyq" | "ncert" | "shuffle" | "mock";
+  subjects: Subject[];
+  year?: number;
+  count: number;
+  language: Language;
+  chapter?: string;
+  chapterNumber?: number;
+  topic?: string;
+}): PromptPair {
+  const {
+    mode,
+    subjects,
+    year,
+    count,
+    language,
+    chapter,
+    chapterNumber,
+    topic,
+  } = args;
+  const subjectLine = subjects.join(", ");
+
+  const focus =
+    mode === "pyq"
+      ? `Modelled on NEET-UG ${year ?? ""} previous-year questions for ${subjectLine}. Use the concepts, wording style and difficulty NTA actually uses.`
+      : mode === "shuffle"
+      ? `Mix high-yield previous-year NEET questions across ${subjectLine}. Do not let one subject dominate; rotate subjects question by question.`
+      : mode === "mock"
+      ? `Timed NEET mini-mock for ${subjectLine}. Cover the subject(s) evenly with exam-realistic NEET questions and a clean spread of easy, medium and hard items.`
+      : `NCERT line-by-line focus for ${subjectLine}: ${
+          chapter ?? topic ?? "high-yield chapter"
+        }${chapterNumber ? ` (Chapter ${chapterNumber})` : ""}. Test exact NCERT facts, labelled-diagram points, exceptions, examples and one-line statements that NEET repeats.`;
+
+  return {
+    system:
+      "You are an expert NTA NEET-UG paper setter and NCERT teacher. You write single-correct MCQs that test NCERT concepts directly, including diagrams, exceptions and one-line facts. You always reply with valid JSON only.",
+    user: `Create exactly ${count} NEET-UG style multiple-choice questions.
+
+Official NTA NEET-UG pattern:
+- 180 compulsory MCQs, 720 marks, +4 for correct, -1 for wrong, 0 for unattempted, 180 minutes.
+- Physics 45, Chemistry 45, Botany 45, Zoology 45.
+- Subjects for this set: ${subjectLine}.
+
+${focus}
+
+Requirements:
+- Class 11–12 NCERT scope. Every Biology question must be answerable directly from NCERT lines, diagrams or tables.
+- Exactly 4 options per question, with exactly one correct answer.
+- Every WRONG option must target a specific, common NEET misconception.
+- No repeated questions; vary numbers, examples, wording and the position of the correct option (A, B, C, D).
+- "keyConcept": a 2–6 word English label for the idea tested.
+- "explanation": one clear sentence in ${language}.
+- "solution": a genuine step-by-step worked solution in ${language}, 3 to 6 short steps, each starting "Step n:" and separated by \\n. Show the actual reasoning, not just the answer.
+- "examTip": one practical NEET exam sentence in ${language}.
+- Questions and options must be in English. Explanations, solutions and tips must be in ${language}; keep technical terms and symbols in English where that is how Indian students learn them.
+
+Return JSON only, exactly in this shape:
+${QUESTION_SCHEMA}
+
+"correct" is the zero-based index (0-3) of the correct option. "tags" maps the zero-based index of each WRONG option to its misconception label. Do not tag the correct option.`,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// JEE Main track: PYQs, NCERT high-yield chapters, shuffle and timed mocks
+// ---------------------------------------------------------------------------
+
+export function jeePrompt(args: {
+  mode: "pyq" | "ncert" | "shuffle" | "mock";
+  subjects: Subject[];
+  year?: number;
+  session?: string;
+  shift?: number;
+  count: number;
+  language: Language;
+  chapter?: string;
+  chapterNumber?: number;
+  topic?: string;
+}): PromptPair {
+  const {
+    mode,
+    subjects,
+    year,
+    session,
+    shift,
+    count,
+    language,
+    chapter,
+    chapterNumber,
+    topic,
+  } = args;
+  const subjectLine = subjects.join(", ");
+  const paperTag =
+    mode === "pyq"
+      ? `JEE Main ${year ?? ""}${session ? ` Session ${session}` : ""}${
+          typeof shift === "number" ? ` Shift ${shift}` : ""
+        }`
+      : "";
+
+  const focus =
+    mode === "pyq"
+      ? `Modelled on ${paperTag} previous-year questions for ${subjectLine}. Use the concepts, wording style, numerical data and difficulty NTA actually uses.`
+      : mode === "shuffle"
+      ? `Mix high-yield previous-year JEE Main questions across ${subjectLine}. Do not let one subject dominate; rotate subjects question by question.`
+      : mode === "mock"
+      ? `Timed JEE Main mini-mock for ${subjectLine}. Cover the subject(s) evenly with exam-realistic JEE questions and a clean spread of easy, medium and hard items.`
+      : `NCERT line-by-line focus for ${subjectLine}: ${
+          chapter ?? topic ?? "high-yield chapter"
+        }${
+          chapterNumber ? ` (Chapter ${chapterNumber})` : ""
+        }. Test exact NCERT facts, core formulas, derivations, labelled-diagram points and conceptual traps that JEE Main repeats.`;
+
+  return {
+    system:
+      "You are an expert NTA JEE Main paper setter and NCERT teacher. You write single-correct MCQs that test core concepts, formulas, derivations and conceptual traps at JEE Main difficulty. You always reply with valid JSON only.",
+    user: `Create exactly ${count} JEE Main style multiple-choice questions.
+
+Official NTA JEE Main (Paper 1) pattern:
+- 75 compulsory questions: 20 MCQ + 5 numerical-value per subject, 300 marks, +4 for correct, -1 for wrong, 0 for unattempted, 180 minutes.
+- Physics 25, Chemistry 25, Mathematics 25.
+- Subjects for this set: ${subjectLine}.
+
+${focus}
+
+Requirements:
+- Class 11–12 JEE Main scope. Use precise formulas, units, data and standard notation.
+- Exactly 4 options per question, with exactly one correct answer. Represent numerical-value questions as numeric MCQs with four options (one correct value and three plausible wrong values).
+- Every WRONG option must target a specific, common JEE misconception or calculation slip.
+- No repeated questions; vary numbers, examples, wording and the position of the correct option (A, B, C, D).
+- "keyConcept": a 2–6 word English label for the idea tested.
+- "explanation": one clear sentence in ${language}.
+- "solution": a genuine step-by-step worked solution in ${language}, 3 to 6 short steps, each starting "Step n:" and separated by \\n. Show the formula used, the substitution and the final answer.
+- "examTip": one practical JEE exam sentence in ${language}.
+- Questions and options must be in English. Explanations, solutions and tips must be in ${language}; keep technical terms, formulas and symbols in English where that is how Indian students learn them.
+
+Return JSON only, exactly in this shape:
+${QUESTION_SCHEMA}
+
+"correct" is the zero-based index (0-3) of the correct option. "tags" maps the zero-based index of each WRONG option to its misconception label. Do not tag the correct option.`,
   };
 }

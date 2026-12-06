@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { Confidence, Question, StudyConfig } from "@/lib/types";
 import { configSubtitle, configTitle } from "@/lib/types";
 import { ConfidencePills } from "./Confidence";
+import { MockTimer } from "./MockTimer";
 import { ErrorBox, LoadingCard } from "./ui";
 
 const LETTERS = ["A", "B", "C", "D"];
@@ -19,6 +20,9 @@ type Props = {
   onSkip: () => void;
   onReview: () => void;
   onRetry: () => void;
+  /** Timestamp for a timed NEET mini-mock; omitted for normal runs. */
+  mockDeadline?: number | null;
+  onTimeUp?: () => void;
 };
 
 export function DiagnosticScreen({
@@ -32,6 +36,8 @@ export function DiagnosticScreen({
   onSkip,
   onReview,
   onRetry,
+  mockDeadline,
+  onTimeUp,
 }: Props) {
   const [selected, setSelected] = useState<number | null>(null);
 
@@ -42,7 +48,7 @@ export function DiagnosticScreen({
   if (loading && questions.length === 0) {
     return (
       <LoadingCard
-        label={`Building 5 diagnostic questions on ${configTitle(config)}…`}
+        label={`Building diagnostic questions on ${configTitle(config)}…`}
       />
     );
   }
@@ -100,6 +106,15 @@ export function DiagnosticScreen({
           style={{ width: `${progress}%` }}
         />
       </div>
+
+      {mockDeadline && onTimeUp && (
+        <MockTimer
+          deadline={mockDeadline}
+          total={questions.length}
+          answered={index}
+          onExpire={onTimeUp}
+        />
+      )}
 
       <div key={q.id} className="card animate-pop p-5 sm:p-6">
         <p className="text-lg font-bold leading-snug text-ink">{q.question}</p>
